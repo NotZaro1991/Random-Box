@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
-    "build": "node --check server.js && node --check js/fortuneSeed.js && node --check js/fortuneStore.js && node --check js/app.js",
+    "build": "node --check server.js && node --check js/fortuneSeed.js && node --check js/fortuneStore.js && node --check js/app.js && node scripts/copy-three.mjs",
     "lint": "node --check server.js && node --check sw.js && node --check js/dollCatalog.js && node --check js/fortuneSeed.js && node --check js/fortuneStore.js && node --check js/fortunes.js && node --check js/dolls3d.js && node --check js/clawScene3d.js && node --check js/inspector3d.js && node --check js/sakura.js && node --check js/adminPanel.js && node --check js/bgm.js && node --check js/app.js"
   },
   "dependencies": {
