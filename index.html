@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#210e30">
+<title>ตู้คีบดวง 3D | Lucky Claw</title>
+<meta name="description" content="คีบตุ๊กตา 3D สุดน่ารัก 30 แบบ หมุนซูมดูได้รอบด้าน ลุ้นคีบ 50/50 พร้อมคลังคำทำนายกว่า 700 ข้อความและข้อความพิเศษ">
+<meta property="og:title" content="ตู้คีบดวง 3D | Lucky Claw">
+<meta property="og:description" content="คีบตุ๊กตา 3D สุดน่ารัก 30 แบบ หมุนซูมดูได้รอบด้าน ลุ้นคีบ 50/50 พร้อมคลังคำทำนายกว่า 700 ข้อความและข้อความพิเศษ">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700;800&family=Prompt:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "/vendor/three/build/three.module.js",
+    "three/addons/": "/vendor/three/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div class="bg-shrine" aria-hidden="true"></div>
+<div class="bg-scrim" aria-hidden="true"></div>
+<canvas id="sakuraCanvas" class="sakura-canvas" aria-hidden="true"></canvas>
+
+<header class="topbar">
+  <a class="brand" href="./" aria-label="ตู้คีบดวง หน้าแรก">
+    <span class="brandmark" aria-hidden="true">✦</span>
+    <strong>ตู้คีบดวง</strong>
+  </a>
+  <nav class="topnav" aria-label="เมนูหลัก">
+    <a href="#machineSection">ตู้คีบ 3D</a>
+    <a href="#catalogSection">ตุ๊กตา 30 แบบ</a>
+    <button id="historyBtn" type="button" class="nav-link-btn">ประวัติ</button>
+    <button id="adminBtn" type="button" class="nav-link-btn">จัดการคำทำนาย</button>
+  </nav>
+  <div class="header-actions">
+    <div class="bgm-control" data-bgm-control>
+      <button id="bgmToggle" type="button" class="bgm-button" aria-label="เปิด/ปิดเพลงพื้นหลังวนลูป" aria-pressed="false" title="เปิด/ปิดเพลงพื้นหลัง (วนลูป)">
+        <span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span id="bgmLabel" class="bgm-label">เพลง</span>
+      </button>
+      <button id="bgmVolToggle" type="button" class="bgm-vol-btn" aria-label="ปรับระดับเสียงเพลง" aria-expanded="false" aria-controls="bgmVolPopover" title="ปรับระดับเสียงเพลง">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="7" r="2" fill="currentColor"/><circle cx="10" cy="12" r="2" fill="currentColor"/><circle cx="18" cy="17" r="2" fill="currentColor"/></svg>
+      </button>
+      <div id="bgmVolPopover" class="bgm-popover hidden" role="region" aria-label="ควบคุมเพลงพื้นหลัง">
+        <div class="bgm-popover-head">
+          <strong>เพลงพื้นหลัง (วนลูป)</strong>
+          <span id="bgmStatusText" class="bgm-status">กำลังเตรียมเพลง</span>
+        </div>
+        <label class="bgm-slider-row" for="bgmVolume">
+          <span>ระดับเสียง</span>
+          <input id="bgmVolume" type="range" min="0" max="100" step="1" value="38" aria-label="ระดับเสียงเพลงพื้นหลัง">
+          <span id="bgmVolValue" class="tabular">38%</span>
+        </label>
+      </div>
+    </div>
+    <button id="sound" type="button" class="icon-button" aria-label="เปิดเสียงเอฟเฟกต์" aria-pressed="false" title="เปิดเสียงเอฟเฟกต์">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path class="soundwaves" d="m17 9 4 6m0-6-4 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+    <a href="#catalogSection" class="collection-cta">คลัง <span id="collectionCount" class="tabular">0/30</span></a>
+  </div>
+</header>
+
+<main>
+  <section class="intro">
+    <h1>คีบความโชคดี <em>LUCKY CLAW 3D</em></h1>
+    <p class="intro-sub">เลือกหมวดคำทำนาย คลิกเล็งตุ๊กตา 3D ในตู้ หรือกดคีบลุ้นติดมือ</p>
+  </section>
+
+  <div class="mobile-quick-bar">
+    <button id="mobileHistoryBtn" type="button" class="secondary">ประวัติ</button>
+    <button id="mobileAdminBtn" type="button" class="secondary">จัดการคำทำนาย</button>
+  </div>
+
+  <div class="game" id="machineSection">
+    <section class="machine-area" aria-label="ตู้คีบตุ๊กตา 3D ขนาดใหญ่">
+      <div class="machine" id="machineCabinet">
+        <div class="machine-top">
+          <div class="marquee">
+            <span>✦</span>
+            <strong>LUCKY CLAW 3D</strong>
+            <span>✦</span>
+          </div>
+        </div>
+        <div class="machine-body">
+          <div class="glass-frame">
+            <div class="glass-3d" id="clawCanvasMount" role="img" aria-label="ตู้คีบตุ๊กตา 3D แบบโต้ตอบได้"></div>
+            <div class="aim-banner" id="aimBanner">คลิกตุ๊กตาในตู้เพื่อเล็ง หรือกดปุ่มคีบเพื่อสุ่ม</div>
+          </div>
+
+          <div class="control-panel">
+            <div class="joystick" id="joystick" aria-hidden="true">
+              <div class="stick"></div>
+              <div class="ball"></div>
+              <div class="base"></div>
+            </div>
+            <button id="grab" type="button" class="grab-button">
+              <span>✦</span>
+              <b id="grabLabel">คีบตุ๊กตา</b>
+              <span>✦</span>
+            </button>
+            <button id="restock" type="button" class="restock-button" title="สุ่มเปลี่ยนตุ๊กตา 12 ตัวในตู้จากทั้งหมด 30 แบบ">
+              สุ่มตู้ใหม่
+            </button>
+          </div>
+
+          <div class="lower">
+            <div class="prize-door" id="prizeDoor">
+              <span>✦</span>
+              <strong id="prizeDoorLabel">ช่องรับของขวัญ 3D</strong>
+              <span>✦</span>
+            </div>
+            <div class="coin-slot">
+              <i></i>
+              <span>50/50 FREE</span>
+            </div>
+          </div>
+        </div>
+        <div class="machine-feet"><i></i><i></i></div>
+      </div>
+
+      <div class="machine-caption">
+        <span id="machineStatus">พร้อมคีบแล้ว!</span>
+        <span aria-hidden="true">·</span>
+        <span>โอกาสติดมือ 50/50</span>
+        <span aria-hidden="true">·</span>
+        <span id="sessionStats" class="tabular">คีบได้ 0 / 0 ครั้ง</span>
+      </div>
+    </section>
+
+    <section class="interaction">
+      <div class="category-heading">
+        <h2>วันนี้อยากรู้เรื่องอะไร?</h2>
+        <span id="fortuneCountLabel" class="tabular">เลือก 1 หมวด · 700 คำทำนาย</span>
+      </div>
+
+      <div class="categories" id="categories">
+        <button type="button" data-cat="all" class="category active" aria-pressed="true">
+          <span class="cat-icon" style="--c:#edddff">🔮</span>
+          <div><b>ดวงทั่วไป</b><small>ภาพรวมประจำวัน</small></div>
+        </button>
+        <button type="button" data-cat="love" class="category" aria-pressed="false">
+          <span class="cat-icon" style="--c:#ffe0e8">💗</span>
+          <div><b>ความรัก</b><small>เรื่องหัวใจ</small></div>
+        </button>
+        <button type="button" data-cat="work" class="category" aria-pressed="false">
+          <span class="cat-icon" style="--c:#dbe9ff">💼</span>
+          <div><b>การงาน</b><small>งานและเป้าหมาย</small></div>
+        </button>
+        <button type="button" data-cat="money" class="category" aria-pressed="false">
+          <span class="cat-icon" style="--c:#fff0c6">💰</span>
+          <div><b>การเงิน</b><small>วางแผนรายจ่าย</small></div>
+        </button>
+        <button type="button" data-cat="mind" class="category" aria-pressed="false">
+          <span class="cat-icon" style="--c:#d9f4e7">🌈</span>
+          <div><b>กำลังใจ</b><small>ดูแลใจตัวเอง</small></div>
+        </button>
+      </div>
+
+      <div class="card" id="reading" aria-live="polite" aria-atomic="true">
+        <div class="card-top">
+          <p id="readingHeader">ช่องรับของขวัญ · คำทำนายของคุณ</p>
+        </div>
+
+        <div class="empty" id="readingEmpty">
+          <div class="gift" aria-hidden="true">
+            <div class="gift-lid"></div>
+            <div class="gift-body"></div>
+            <div class="ribbon"></div>
+            <i></i><b></b>
+          </div>
+          <h2>มีกล่องของขวัญและตุ๊กตา 3D รออยู่</h2>
+          <p>กดคีบตุ๊กตาเพื่อลุ้น 50/50 เมื่อคีบติดกล่องของขวัญจะเปิดออกพร้อมข้อความด้านดี ปานกลาง ควรระวัง หรือข้อความพิเศษสุดแรร์</p>
+        </div>
+
+        <div class="unboxing-stage hidden" id="readingUnboxing" aria-hidden="true">
+          <div class="sparkle-burst" id="sparkleBurst">
+            <span>✦</span><span>✧</span><span>★</span><span>✦</span><span>✧</span><span>★</span><span>✦</span><span>✧</span>
+          </div>
+          <div class="gift gift-opening">
+            <div class="gift-lid"></div>
+            <div class="gift-body"></div>
+            <div class="ribbon"></div>
+            <i></i><b></b>
+          </div>
+          <h2 id="unboxTitle">กำลังเปิดกล่องของขวัญ...</h2>
+          <p id="unboxSub">แสงประกายแห่งคำทำนายกำลังส่องสว่าง</p>
+        </div>
+
+        <div class="miss-view hidden" id="readingMiss">
+          <div class="miss-icon" id="missEmoji" aria-hidden="true">🧸</div>
+          <p class="miss-meta" id="missDollName"></p>
+          <h2 id="missTitle">อุ๊ย! น้องหลุดมือนิดเดียว</h2>
+          <p class="reading-main" id="missMessage"></p>
+          <p class="miss-tip" id="missTip"></p>
+          <div class="result-actions">
+            <button type="button" id="missTryAgain" class="primary">คีบอีกครั้ง</button>
+            <button type="button" id="missRestock" class="secondary">สุ่มตุ๊กตาในตู้ใหม่</button>
+          </div>
+        </div>
+
+        <div class="result hidden" id="readingResult">
+          <div class="inline-viewer-wrap">
+            <div class="inline-viewer-canvas" id="inlineViewerMount" aria-label="มุมมองตุ๊กตา 3D แบบหมุนและซูมได้"></div>
+            <div class="viewer-toolbar">
+              <button type="button" id="inlineZoomIn" title="ซูมเข้า">+ ซูมเข้า</button>
+              <button type="button" id="inlineZoomOut" title="ซูมออก">- ซูมออก</button>
+              <button type="button" id="inlineAutoRotate" aria-pressed="true" title="เปิด/ปิดการหมุนอัตโนมัติ">หมุนอัตโนมัติ</button>
+              <button type="button" id="inlineReset" title="รีเซ็ตมุมกล้อง">รีเซ็ต</button>
+              <button type="button" id="openFullViewer" class="viewer-expand-btn" title="ขยายดูตุ๊กตา 3D เต็มจอ">ดูเต็มจอ 3D</button>
+            </div>
+            <p class="viewer-hint">ลากเพื่อหมุน 360° · เลื่อนลูกกลิ้งหรือจีบนิ้วเพื่อซูมเข้าออก</p>
+          </div>
+
+          <div class="fortune-level-line" id="resultLevelLine">
+            <span id="resultCategoryText"></span>
+            <span aria-hidden="true">·</span>
+            <strong id="resultLevelText"></strong>
+          </div>
+          <p class="result-meta" id="resultMeta"></p>
+          <h2 id="resultTitle"></h2>
+          <p class="reading-main" id="resultMessage"></p>
+
+          <div class="lucky-row">
+            <div class="lucky-item">
+              <span>สีมงคล</span>
+              <strong><i id="luckyColorDot" class="color-swatch"></i><em id="luckyColorName"></em></strong>
+            </div>
+            <div class="lucky-item">
+              <span>เลขนำโชค</span>
+              <strong id="luckyNumber" class="tabular"></strong>
+            </div>
+          </div>
+
+          <div class="guidance">
+            <strong>ข้อความแนวทางประจำวัน</strong>
+            <span id="resultGuidance"></span>
+          </div>
+
+          <div class="result-actions">
+            <button type="button" id="copyReadingBtn" class="secondary">คัดลอกคำทำนาย</button>
+            <button type="button" id="grabAgainBtn" class="primary">คีบอีกครั้ง</button>
+          </div>
+        </div>
+      </div>
+
+      <p class="disclaimer">คำทำนายทั้งหมดเป็นเนื้อหาเพื่อความบันเทิงและกำลังใจ ไม่ใช่การรับประกันเหตุการณ์ในอนาคต</p>
+    </section>
+  </div>
+
+  <section class="catalog-section" id="catalogSection" aria-label="คลังตุ๊กตา 3D ทั้งหมด 30 แบบ">
+    <div class="catalog-header">
+      <div>
+        <h2>เลือกตุ๊กตา 3D ทั้งหมด 30 แบบ</h2>
+        <p>เลือกดูโมเดล 3D แบบหมุนซูมได้ทุกตัว หรือกดส่งน้องเข้าไปในตู้เพื่อเล็งคีบโดยเฉพาะ</p>
+      </div>
+      <div class="catalog-progress tabular" id="catalogProgress">สะสมแล้ว 0 / 30 แบบ</div>
+    </div>
+
+    <div class="series-tabs" id="seriesTabs" role="tablist" aria-label="หมวดหมู่ตุ๊กตา"></div>
+    <div class="catalog-grid" id="catalogGrid"></div>
+  </section>
+</main>
+
+<footer>ทำให้ทุกวันมีเรื่องดี ๆ · Lucky Claw 3D · เล่นฟรีไม่จำกัดจำนวนครั้ง</footer>
+
+<!-- Full-Size 3D Doll Viewer Modal -->
+<dialog id="viewerDialog" class="viewer-dialog" aria-labelledby="modalDollName">
+  <div class="dialog-header">
+    <div>
+      <h2 id="modalDollName">ตุ๊กตา 3D</h2>
+      <p id="modalDollSub">ลากเพื่อหมุน 360° และเลื่อนเพื่อซูมดูรายละเอียด</p>
+    </div>
+    <button type="button" id="closeViewer" aria-label="ปิดหน้าต่างดู 3D" class="close">×</button>
+  </div>
+  <div class="modal-viewer-stage" id="modalViewerMount"></div>
+  <div class="viewer-toolbar modal-toolbar">
+    <button type="button" id="modalZoomIn">+ ซูมเข้า</button>
+    <button type="button" id="modalZoomOut">- ซูมออก</button>
+    <button type="button" id="modalAutoRotate" aria-pressed="true">หมุนอัตโนมัติ</button>
+    <button type="button" id="modalReset">รีเซ็ตมุม</button>
+    <button type="button" id="modalPutInMachine" class="primary">ใส่ตู้ &amp; เล็งตัวนี้</button>
+  </div>
+</dialog>
+
+<!-- History Modal -->
+<dialog id="historyDialog" aria-labelledby="historyHeading">
+  <div class="dialog-header">
+    <div>
+      <h2 id="historyHeading">ประวัติคำทำนาย</h2>
+      <p>ตุ๊กตาและข้อความที่เคยได้รับในเครื่องนี้ (คลิกดู 3D ได้)</p>
+    </div>
+    <button type="button" id="closeHistory" aria-label="ปิด" class="close">×</button>
+  </div>
+  <div id="historyList" class="history-list"></div>
+  <div class="dialog-actions">
+    <button type="button" id="clearHistory" class="secondary">ล้างประวัติ</button>
+    <button type="button" id="doneHistory" class="primary">กลับไปเล่น</button>
+  </div>
+</dialog>
+
+<!-- Admin Fortune Database Management Modal -->
+<dialog id="adminDialog" class="admin-dialog" aria-labelledby="adminHeading">
+  <div class="dialog-header">
+    <div>
+      <h2 id="adminHeading">ระบบจัดการฐานข้อมูลคำทำนาย (Admin)</h2>
+      <p>เพิ่ม แก้ไข ลบ จัดหมวดหมู่ และเปิด/ปิดข้อความได้ทันทีโดยไม่ต้องแก้โค้ด</p>
+    </div>
+    <button type="button" id="closeAdmin" aria-label="ปิดหน้าต่างผู้ดูแลระบบ" class="close">×</button>
+  </div>
+
+  <!-- Auth / First-Run Setup View -->
+  <div id="adminAuthView" class="admin-auth-view">
+    <h3 id="adminAuthTitle">เข้าสู่ระบบผู้ดูแลคลังคำทำนาย</h3>
+    <p id="adminAuthDesc"></p>
+    <form id="adminAuthForm" class="admin-auth-form">
+      <label class="field">
+        <span>รหัสผ่านผู้ดูแลระบบ</span>
+        <input id="adminPasswordInput" type="password" autocomplete="current-password" minlength="4" required placeholder="กรอกรหัสผ่านผู้ดูแลระบบ">
+      </label>
+      <label class="field hidden" id="adminPasswordConfirmWrap">
+        <span>ยืนยันรหัสผ่านอีกครั้ง</span>
+        <input id="adminPasswordConfirmInput" type="password" autocomplete="new-password" minlength="6" placeholder="กรอกรหัสผ่านให้ตรงกัน">
+      </label>
+      <p id="adminAuthError" class="admin-error hidden" role="alert"></p>
+      <button id="adminAuthSubmit" type="submit" class="primary">เข้าสู่ระบบ</button>
+    </form>
+  </div>
+
+  <!-- Authenticated Admin Dashboard View -->
+  <div id="adminDashView" class="admin-dash hidden">
+    <div class="admin-topbar">
+      <div id="adminStatsBar" class="admin-stats tabular">กำลังโหลดข้อมูล...</div>
+      <div class="admin-top-actions">
+        <button type="button" id="adminBulkToggle" class="secondary">นำเข้า JSON</button>
+        <button type="button" id="adminExportBtn" class="secondary">ส่งออก JSON</button>
+        <button type="button" id="adminLogoutBtn" class="secondary">ออกจากระบบ</button>
+      </div>
+    </div>
+
+    <div id="adminBulkBox" class="admin-bulk-box hidden">
+      <p>วางข้อมูล JSON Array ของคำทำนายใหม่ (แต่ละรายการมี <code>category</code>, <code>level</code>, <code>specialType</code>, <code>title</code>, <code>message</code>, <code>guidance</code>, <code>enabled</code>)</p>
+      <textarea id="adminBulkJson" rows="4" placeholder='[{"category":"all","level":"good","title":"วันดีเป็นพิเศษ","message":"เรื่องดีกำลังเข้ามา","guidance":"ยิ้มรับโอกาสใหม่","enabled":true}]'></textarea>
+      <button type="button" id="adminBulkImportBtn" class="primary">นำเข้าคำทำนายเข้าฐานข้อมูล</button>
+    </div>
+
+    <form id="adminEditorForm" class="admin-editor">
+      <div class="admin-editor-head">
+        <h3 id="adminFormTitle">เพิ่มคำทำนายใหม่</h3>
+        <button type="button" id="fCancelEdit" class="secondary hidden">ยกเลิกการแก้ไข</button>
+      </div>
+      <div class="admin-form-grid">
+        <label class="field">
+          <span>หมวดหมู่</span>
+          <select id="fCat">
+            <option value="all">ดวงทั่วไป</option>
+            <option value="love">ความรัก</option>
+            <option value="work">การงาน</option>
+            <option value="money">การเงิน</option>
+            <option value="mind">กำลังใจ</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>ระดับคำทำนาย</span>
+          <select id="fLevel">
+            <option value="good">ด้านดี</option>
+            <option value="neutral">ปานกลาง</option>
+            <option value="caution">ควรระวัง</option>
+            <option value="special">ข้อความพิเศษ</option>
+          </select>
+        </label>
+        <label class="field hidden" id="fSpecialWrap">
+          <span>ประเภทข้อความพิเศษ</span>
+          <select id="fSpecial">
+            <option value="Lucky Day">Lucky Day</option>
+            <option value="Golden Moment">Golden Moment</option>
+            <option value="Mystery Message">Mystery Message</option>
+            <option value="Secret Wish">Secret Wish</option>
+          </select>
+        </label>
+        <label class="field field-check">
+          <input id="fEnabled" type="checkbox" checked>
+          <span>เปิดใช้งานในการสุ่ม</span>
+        </label>
+      </div>
+      <label class="field">
+        <span>หัวข้อคำทำนาย</span>
+        <input id="fTitle" type="text" maxlength="120" required placeholder="เช่น โอกาสทองจากเรื่องเล็ก ๆ">
+      </label>
+      <label class="field">
+        <span>ข้อความประจำวัน</span>
+        <textarea id="fMessage" rows="2" maxlength="360" required placeholder="ข้อความคำทำนายที่อ่านง่ายและเป็นธรรมชาติ"></textarea>
+      </label>
+      <label class="field">
+        <span>แนวทางแนะนำวันนี้</span>
+        <input id="fGuidance" type="text" maxlength="280" required placeholder="คำแนะนำดี ๆ ที่ทำได้จริงในวันนี้">
+      </label>
+      <button type="submit" id="fSubmitBtn" class="primary">บันทึกคำทำนายใหม่</button>
+    </form>
+
+    <div class="admin-filters">
+      <input id="adminSearch" type="search" placeholder="ค้นหาคำทำนาย หัวข้อ หรือข้อความ...">
+      <select id="adminFilterCat" aria-label="กรองตามหมวด">
+        <option value="any">ทุกหมวด</option>
+        <option value="all">ดวงทั่วไป</option>
+        <option value="love">ความรัก</option>
+        <option value="work">การงาน</option>
+        <option value="money">การเงิน</option>
+        <option value="mind">กำลังใจ</option>
+      </select>
+      <select id="adminFilterLevel" aria-label="กรองตามระดับ">
+        <option value="any">ทุกระดับ</option>
+        <option value="good">ด้านดี</option>
+        <option value="neutral">ปานกลาง</option>
+        <option value="caution">ควรระวัง</option>
+        <option value="special">ข้อความพิเศษ</option>
+      </select>
+      <select id="adminFilterStatus" aria-label="กรองตามสถานะ">
+        <option value="any">ทุกสถานะ</option>
+        <option value="enabled">เปิดใช้งาน</option>
+        <option value="disabled">ปิดชั่วคราว</option>
+      </select>
+    </div>
+
+    <div id="adminFortuneList" class="admin-list"></div>
+
+    <div class="admin-pager">
+      <button type="button" id="adminPrevPage" class="secondary">ก่อนหน้า</button>
+      <span id="adminPagerInfo" class="tabular">หน้า 1 / 1</span>
+      <button type="button" id="adminNextPage" class="secondary">ถัดไป</button>
+    </div>
+  </div>
+</dialog>
+
+<div id="toast" class="toast" role="status"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
