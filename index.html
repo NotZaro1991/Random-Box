@@ -5,29 +5,31 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#210e30">
 <title>ตู้คีบดวง 3D | Lucky Claw</title>
-<meta name="description" content="คีบตุ๊กตา 3D สุดน่ารัก 30 แบบ หมุนซูมดูได้รอบด้าน ลุ้นคีบ 50/50 พร้อมคลังคำทำนายกว่า 700 ข้อความและข้อความพิเศษ">
+<meta name="description" content="คีบตุ๊กตา 3D สุดน่ารัก 35 แบบ รวมระบบเทพเจ้า 5 องค์ (โอกาส 5%) พร้อมคำทำนายเทพเจ้า 30 แบบ สกินตู้คีบ 15 แบบ และป้ายฉายานีออน 30 ฉายา หยอดเหรียญฟรีไม่จำกัด">
 <meta property="og:title" content="ตู้คีบดวง 3D | Lucky Claw">
-<meta property="og:description" content="คีบตุ๊กตา 3D สุดน่ารัก 30 แบบ หมุนซูมดูได้รอบด้าน ลุ้นคีบ 50/50 พร้อมคลังคำทำนายกว่า 700 ข้อความและข้อความพิเศษ">
+<meta property="og:description" content="คีบตุ๊กตา 3D สุดน่ารัก 35 แบบ รวมระบบเทพเจ้า 5 องค์ (โอกาส 5%) พร้อมคำทำนายเทพเจ้า 30 แบบ สกินตู้คีบ 15 แบบ และป้ายฉายานีออน 30 ฉายา หยอดเหรียญฟรีไม่จำกัด">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700;800&family=Prompt:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
-<script type="importmap">
-{
-  "imports": {
-    "three": "/vendor/three/build/three.module.js",
-    "three/addons/": "/vendor/three/examples/jsm/"
-  }
-}
-</script>
+<link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <div class="bg-shrine" aria-hidden="true"></div>
 <div class="bg-scrim" aria-hidden="true"></div>
 <canvas id="sakuraCanvas" class="sakura-canvas" aria-hidden="true"></canvas>
+
+<div class="loft-ticker-bar" id="loftTickerBar" role="region" aria-label="ป้ายต้อนรับ loft bar Rama 5 และคำอวยพรแบบสุ่ม 30 แบบ" title="คลิกเพื่อสุ่มคำอวยพร 30 แบบใหม่">
+  <div class="loft-ticker-badge">
+    <span aria-hidden="true">✦</span>
+    <strong>loft bar Rama 5</strong>
+  </div>
+  <div class="loft-ticker-viewport">
+    <div class="loft-ticker-track" id="loftTickerTrack"></div>
+  </div>
+</div>
 
 <header class="topbar">
   <a class="brand" href="./" aria-label="ตู้คีบดวง หน้าแรก">
@@ -36,7 +38,8 @@
   </a>
   <nav class="topnav" aria-label="เมนูหลัก">
     <a href="#machineSection">ตู้คีบ 3D</a>
-    <a href="#catalogSection">ตุ๊กตา 30 แบบ</a>
+    <a href="#catalogSection">ตุ๊กตา 35 แบบ</a>
+    <a href="#guideSection">ศาสตร์การทำนาย</a>
     <button id="historyBtn" type="button" class="nav-link-btn">ประวัติ</button>
     <button id="adminBtn" type="button" class="nav-link-btn">จัดการคำทำนาย</button>
   </nav>
@@ -64,7 +67,7 @@
     <button id="sound" type="button" class="icon-button" aria-label="เปิดเสียงเอฟเฟกต์" aria-pressed="false" title="เปิดเสียงเอฟเฟกต์">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path class="soundwaves" d="m17 9 4 6m0-6-4 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
     </button>
-    <a href="#catalogSection" class="collection-cta">คลัง <span id="collectionCount" class="tabular">0/30</span></a>
+    <a href="#catalogSection" class="collection-cta">คลัง <span id="collectionCount" class="tabular">0/35</span></a>
   </div>
 </header>
 
@@ -75,6 +78,7 @@
   </section>
 
   <div class="mobile-quick-bar">
+    <a href="#guideSection" class="secondary mobile-quick-link">ศาสตร์การทำนาย</a>
     <button id="mobileHistoryBtn" type="button" class="secondary">ประวัติ</button>
     <button id="mobileAdminBtn" type="button" class="secondary">จัดการคำทำนาย</button>
   </div>
@@ -91,7 +95,14 @@
         </div>
         <div class="machine-body">
           <div class="glass-frame">
+            <button type="button" id="cabinetTitlePlate" class="cabinet-title-plate neon-starlight" title="คลิกเพื่อเปลี่ยนป้ายฉายานีออน 30 แบบ" aria-label="ป้ายฉายาในตู้คีบ คลิกเพื่อเปลี่ยนฉายา">
+              <span id="cabinetTitleIcon" class="title-plate-icon" aria-hidden="true">⛩️</span>
+              <span id="cabinetTitleText" class="title-plate-text">ตัวตึงศาลเจ้าซากุระ</span>
+              <span class="title-plate-edit" aria-hidden="true">เปลี่ยน</span>
+            </button>
             <div class="glass-3d" id="clawCanvasMount" role="img" aria-label="ตู้คีบตุ๊กตา 3D แบบโต้ตอบได้"></div>
+            <canvas id="grabFxCanvas" class="grab-fx-canvas" aria-hidden="true"></canvas>
+            <div id="grabFxBanner" class="grab-fx-banner hidden" aria-live="polite"></div>
             <div class="aim-banner" id="aimBanner">คลิกตุ๊กตาในตู้เพื่อเล็ง หรือกดปุ่มคีบเพื่อสุ่ม</div>
           </div>
 
@@ -101,12 +112,12 @@
               <div class="ball"></div>
               <div class="base"></div>
             </div>
-            <button id="grab" type="button" class="grab-button">
+            <button id="grab" type="button" class="grab-button needs-coin">
               <span>✦</span>
-              <b id="grabLabel">คีบตุ๊กตา</b>
+              <b id="grabLabel">หยอดเหรียญก่อนคีบ</b>
               <span>✦</span>
             </button>
-            <button id="restock" type="button" class="restock-button" title="สุ่มเปลี่ยนตุ๊กตา 12 ตัวในตู้จากทั้งหมด 30 แบบ">
+            <button id="restock" type="button" class="restock-button" title="สุ่มเปลี่ยนตุ๊กตา 12 ตัวในตู้จากทั้งหมด 35 แบบ (รวมเทพเจ้า 5%)">
               สุ่มตู้ใหม่
             </button>
           </div>
@@ -117,19 +128,46 @@
               <strong id="prizeDoorLabel">ช่องรับของขวัญ 3D</strong>
               <span>✦</span>
             </div>
-            <div class="coin-slot">
-              <i></i>
-              <span>50/50 FREE</span>
-            </div>
+            <button id="insertCoin" type="button" class="coin-insert-btn" title="กดหยอดเหรียญฟรีก่อนเริ่มคีบตุ๊กตา">
+              <span class="coin-disc" aria-hidden="true">★</span>
+              <span class="coin-insert-text">
+                <strong>หยอดเหรียญ</strong>
+                <small id="coinCredits" class="tabular">เครดิต 0</small>
+              </span>
+            </button>
           </div>
         </div>
         <div class="machine-feet"><i></i><i></i></div>
       </div>
 
+      <div class="cabinet-customizer" aria-label="ปรับแต่งสกินตู้ ป้ายฉายา และคัมภีร์เทพเจ้า">
+        <button type="button" id="openSkinDialog" class="customizer-btn customizer-skin">
+          <span class="cbtn-icon" aria-hidden="true">🎨</span>
+          <span class="cbtn-body">
+            <strong>สกินตู้คีบ 15 แบบ</strong>
+            <small id="activeSkinLabel">ซากุระศาลเจ้า</small>
+          </span>
+        </button>
+        <button type="button" id="openTitleDialog" class="customizer-btn customizer-title">
+          <span class="cbtn-icon" aria-hidden="true">✨</span>
+          <span class="cbtn-body">
+            <strong>ป้ายฉายา 30 แบบ</strong>
+            <small id="activeTitleLabel">ตัวตึงศาลเจ้าซากุระ</small>
+          </span>
+        </button>
+        <button type="button" id="openDeityCodexBtn" class="customizer-btn customizer-deity">
+          <span class="cbtn-icon" aria-hidden="true">⛩️</span>
+          <span class="cbtn-body">
+            <strong>เทพเจ้า 5 องค์ (5%)</strong>
+            <small>ประวัติ &amp; 30 คำทำนาย</small>
+          </span>
+        </button>
+      </div>
+
       <div class="machine-caption">
-        <span id="machineStatus">พร้อมคีบแล้ว!</span>
+        <span id="machineStatus">หยอดเหรียญฟรีที่หน้าตู้เพื่อเริ่มคีบ!</span>
         <span aria-hidden="true">·</span>
-        <span>โอกาสติดมือ 50/50</span>
+        <span id="targetOddsLabel" class="tabular">โอกาสคีบเฉพาะตัว 5%–74%</span>
         <span aria-hidden="true">·</span>
         <span id="sessionStats" class="tabular">คีบได้ 0 / 0 ครั้ง</span>
       </div>
@@ -177,7 +215,7 @@
             <i></i><b></b>
           </div>
           <h2>มีกล่องของขวัญและตุ๊กตา 3D รออยู่</h2>
-          <p>กดคีบตุ๊กตาเพื่อลุ้น 50/50 เมื่อคีบติดกล่องของขวัญจะเปิดออกพร้อมข้อความด้านดี ปานกลาง ควรระวัง หรือข้อความพิเศษสุดแรร์</p>
+          <p>กดปุ่ม <strong>หยอดเหรียญ</strong> ที่หน้าตู้ (ฟรีไม่จำกัด) คลิกเล็งตุ๊กตาที่ชอบ แล้วกดคีบ — ตุ๊กตาทั่วไปมีโอกาสติดมือ 28%–74% และ <strong>ระบบเทพเจ้า 5 องค์มีโอกาสติดมือ 5%</strong> พร้อมปลดล็อกคำทำนายเทพเจ้าสุดพิเศษ 30 แบบ</p>
         </div>
 
         <div class="unboxing-stage hidden" id="readingUnboxing" aria-hidden="true">
@@ -228,7 +266,7 @@
           <h2 id="resultTitle"></h2>
           <p class="reading-main" id="resultMessage"></p>
 
-          <div class="lucky-row">
+          <div class="lucky-row lucky-grid-4">
             <div class="lucky-item">
               <span>สีมงคล</span>
               <strong><i id="luckyColorDot" class="color-swatch"></i><em id="luckyColorName"></em></strong>
@@ -236,6 +274,31 @@
             <div class="lucky-item">
               <span>เลขนำโชค</span>
               <strong id="luckyNumber" class="tabular"></strong>
+            </div>
+            <div class="lucky-item">
+              <span>ช่วงเวลานำโชค</span>
+              <strong id="luckyTime"></strong>
+            </div>
+            <div class="lucky-item">
+              <span>ไอเทมเสริมดวง</span>
+              <strong id="luckyItem"></strong>
+            </div>
+          </div>
+
+          <div class="deity-lore-banner hidden" id="resultDeityLoreBlock">
+            <strong id="resultDeityDomain">ประวัติเทพเจ้า</strong>
+            <p id="resultDeityLoreText"></p>
+          </div>
+
+          <div class="insight-box" id="resultInsightBox">
+            <div class="insight-block">
+              <strong>คำอธิบายคำทำนายเชิงลึก</strong>
+              <p id="resultDeepInsight"></p>
+            </div>
+            <div class="insight-divider" aria-hidden="true"></div>
+            <div class="insight-block">
+              <strong>ความหมายสัญลักษณ์ประจำตุ๊กตา</strong>
+              <p id="resultDollTrait"></p>
             </div>
           </div>
 
@@ -255,17 +318,66 @@
     </section>
   </div>
 
-  <section class="catalog-section" id="catalogSection" aria-label="คลังตุ๊กตา 3D ทั้งหมด 30 แบบ">
+  <section class="catalog-section" id="catalogSection" aria-label="คลังตุ๊กตา 3D ทั้งหมด 35 แบบ">
     <div class="catalog-header">
       <div>
-        <h2>เลือกตุ๊กตา 3D ทั้งหมด 30 แบบ</h2>
-        <p>เลือกดูโมเดล 3D แบบหมุนซูมได้ทุกตัว หรือกดส่งน้องเข้าไปในตู้เพื่อเล็งคีบโดยเฉพาะ</p>
+        <h2>เลือกตุ๊กตา 3D ทั้งหมด 35 แบบ (รวมเทพเจ้า 5 องค์)</h2>
+        <p>เลือกดูโมเดล 3D แบบหมุนซูมได้ทุกตัว อ่านประวัติเทพเจ้า หรือกดส่งน้องเข้าไปในตู้เพื่อเล็งคีบโดยเฉพาะ</p>
       </div>
-      <div class="catalog-progress tabular" id="catalogProgress">สะสมแล้ว 0 / 30 แบบ</div>
+      <div class="catalog-progress tabular" id="catalogProgress">สะสมแล้ว 0 / 35 แบบ</div>
     </div>
 
     <div class="series-tabs" id="seriesTabs" role="tablist" aria-label="หมวดหมู่ตุ๊กตา"></div>
     <div class="catalog-grid" id="catalogGrid"></div>
+  </section>
+
+  <section class="guide-section" id="guideSection" aria-label="ศาสตร์และคู่มือการอ่านคำทำนาย">
+    <div class="guide-header">
+      <div>
+        <h2>ศาสตร์และคู่มือการอ่านคำทำนาย LUCKY CLAW</h2>
+        <p>อ่านคำทำนายให้เข้าใจลึกซึ้งขึ้น เพื่อใช้เป็นกระจกสะท้อนใจ เติมสติ และสร้างแรงบันดาลใจในทุกวัน</p>
+      </div>
+    </div>
+
+    <div class="guide-grid">
+      <article class="guide-card">
+        <h3>ศิลปะการอ่านคำทำนายอย่างมีสติ</h3>
+        <p>แรงบันดาลใจของ <strong>Lucky Claw 3D</strong> มาจากวัฒนธรรมการเสี่ยงเซียมซีและใบคำทำนาย <em>โอมิคุจิ (Omikuji)</em> ของศาลเจ้าญี่ปุ่น ซึ่งไม่ได้มุ่งทำนายอนาคตแบบตายตัว แต่ชวนให้เราหยุดพักจากความเร่งรีบสักหนึ่งนาที เพื่อสำรวจจังหวะชีวิตและตั้งเจตนาดี ๆ ประจำวัน</p>
+        <p>เมื่อเปิดกล่องของขวัญ ลองอ่านหัวข้อคู่กับ <strong>คำอธิบายเชิงลึก</strong> และ <strong>ข้อความแนวทางประจำวัน</strong> แล้วถามตัวเองว่ามีเรื่องเล็ก ๆ ข้อไหนที่ลงมือปรับใช้ได้จริงในวันนี้ ส่วนสีมงคล เลขนำโชค ช่วงเวลา และไอเทมเสริมดวงทำหน้าที่เป็นจุดเตือนใจเล็ก ๆ ให้คุณยิ้มได้ระหว่างวัน</p>
+      </article>
+
+      <article class="guide-card">
+        <h3>ความหมายของระดับคำทำนายทั้ง 4 ระดับ</h3>
+        <ul class="guide-list">
+          <li><strong>✦ ด้านดี</strong> — สัญญาณแห่งความราบรื่นและโอกาสที่เปิดกว้าง เหมาะกับการเริ่มลงมือทำสิ่งที่วางแผนไว้หรือสื่อสารอย่างมั่นใจ</li>
+          <li><strong>◇ ปานกลาง</strong> — จังหวะแห่งความสมดุลและความมั่นคง ชวนให้เก็บรายละเอียด ดูแลพื้นฐาน และเดินหน้าต่ออย่างไม่เร่งร้อน</li>
+          <li><strong>✧ ควรระวัง</strong> — คำเตือนอย่างอ่อนโยนเพื่อให้มีสติ ตรวจสอบข้อมูลซ้ำ และชะลออารมณ์ก่อนตัดสินใจเรื่องสำคัญ ไม่ใช่ลางร้าย</li>
+          <li><strong>★ ข้อความพิเศษ</strong> — ใบคำทำนายหายาก 4 รูปแบบ ได้แก่ <em>Lucky Day</em> (วันฟ้าเปิด), <em>Golden Moment</em> (จังหวะทอง), <em>Mystery Message</em> (สารปริศนาชวนสังเกต) และ <em>Secret Wish</em> (คำอธิษฐานลับที่กำลังสุกงอม)</li>
+        </ul>
+      </article>
+
+      <article class="guide-card">
+        <h3>แนวทางการเลือกอ่านคำทำนายทั้ง 5 หมวด</h3>
+        <ul class="guide-list">
+          <li><strong>🔮 ดวงทั่วไป</strong> — เหมาะสำหรับเช็กภาพรวมและบรรยากาศประจำวันก่อนเริ่มภารกิจ</li>
+          <li><strong>💗 ความรัก</strong> — ช่วยสะท้อนจังหวะการสื่อสาร ความเข้าใจ และวิธีดูแลหัวใจทั้งคนโสดและคนมีคู่</li>
+          <li><strong>💼 การงาน</strong> — โฟกัสเรื่องการจัดลำดับความสำคัญ ไหวพริบในการแก้ปัญหา และโอกาสเติบโต</li>
+          <li><strong>💰 การเงิน</strong> — เน้นการวางแผนรายรับรายจ่าย จังหวะออม และสติในการตัดสินใจก่อนซื้อ</li>
+          <li><strong>🌈 กำลังใจ</strong> — ข้อความโอบกอดใจในวันที่เหนื่อยล้า เพื่อคืนความอ่อนโยนและความมั่นใจให้ตัวเอง</li>
+        </ul>
+      </article>
+
+      <article class="guide-card">
+        <h3>ระดับความหายากและโอกาสคีบตุ๊กตาทั้ง 35 แบบ</h3>
+        <p>ตุ๊กตา 3D แต่ละตัวในตู้ถูกออกแบบให้มีบุคลิก ความหมายสัญลักษณ์ และ<strong>โอกาสคีบติดมือที่แตกต่างกันทุกตัว</strong> ตั้งแต่ระดับเทพเจ้า 5% ไปจนถึง 74% พร้อมเปลี่ยนสกินตู้คีบ 15 แบบ และป้ายฉายานีออน 30 ฉายาได้ตามใจ</p>
+        <ul class="guide-list">
+          <li><strong>ระดับเทพเจ้า (5%)</strong> — 5 องค์เทพสุดลิมิเต็ด ได้แก่ สุริยเทวีอามาเทราสึ, จันทราเทพสึคุโยมิ, พญามังกรสมุทรริวจิน, เทพจิ้งจอกเก้าหางอินาริ และเทพีเบนไซเทน พร้อมประวัติและคลังคำทำนายเทพเจ้าเฉพาะตัว 30 แบบ</li>
+          <li><strong>ระดับแรร์พิเศษ (28%–35%)</strong> — รุ่นลิมิเต็ดแห่งตู้ เช่น ยูนิคอร์นสายรุ้ง, มังกรน้อยพาสเทล, จิ้งจอกหิมะอาร์กติก, แมวดำดวงดาว และนกฮูกพยากรณ์</li>
+          <li><strong>ระดับหายาก (37%–47%)</strong> — น้องเนื้อแน่นต้องอาศัยจังหวะ เช่น แมวสามสีญี่ปุ่น, จิ้งจอกส้มปัญญา, น้องวาฬน้อยฟ้าใส</li>
+          <li><strong>ระดับปกติและจับง่าย (49%–74%)</strong> — เพื่อนคู่ใจคีบสนุก เช่น น้องหมาคอร์กี้, หมีม่วงความสำเร็จ, ลูกเจี๊ยบเริ่มต้นใหม่, แมวส้มนำโชค</li>
+        </ul>
+      </article>
+    </div>
   </section>
 </main>
 
@@ -281,6 +393,10 @@
     <button type="button" id="closeViewer" aria-label="ปิดหน้าต่างดู 3D" class="close">×</button>
   </div>
   <div class="modal-viewer-stage" id="modalViewerMount"></div>
+  <div id="modalDollLore" class="modal-doll-lore hidden">
+    <strong id="modalDollLoreHead"></strong>
+    <p id="modalDollLoreText"></p>
+  </div>
   <div class="viewer-toolbar modal-toolbar">
     <button type="button" id="modalZoomIn">+ ซูมเข้า</button>
     <button type="button" id="modalZoomOut">- ซูมออก</button>
@@ -439,7 +555,45 @@
   </div>
 </dialog>
 
+<!-- Cabinet Skins Picker Modal (15 Skins) -->
+<dialog id="skinDialog" class="skin-dialog" aria-labelledby="skinDialogHeading">
+  <div class="dialog-header">
+    <div>
+      <h2 id="skinDialogHeading">เลือกสกินตู้คีบ 15 แบบ</h2>
+      <p>เปลี่ยนโทนสีตู้ แสงไฟนีออน และแสงภายในตู้ 3D ได้ทันทีแบบไม่ซ้ำใคร</p>
+    </div>
+    <button type="button" id="closeSkinDialog" aria-label="ปิดหน้าต่างสกินตู้คีบ" class="close">×</button>
+  </div>
+  <div id="skinGrid" class="skin-grid"></div>
+</dialog>
+
+<!-- Neon Player Titles Modal (30 Titles with Unlock Conditions) -->
+<dialog id="titleDialog" class="title-dialog" aria-labelledby="titleDialogHeading">
+  <div class="dialog-header">
+    <div>
+      <h2 id="titleDialogHeading">เลือกป้ายฉายานีออน 30 แบบ</h2>
+      <p id="titleUnlockSummary">ปลดล็อกแล้ว 1 / 30 ฉายา · ทำตามเงื่อนไขเพื่อปลดล็อกและติดป้ายบนตู้คีบได้ทันที</p>
+    </div>
+    <button type="button" id="closeTitleDialog" aria-label="ปิดหน้าต่างป้ายฉายา" class="close">×</button>
+  </div>
+  <div id="titleTierTabs" class="title-tier-tabs" role="tablist" aria-label="กรองระดับฉายา"></div>
+  <div id="titleGrid" class="title-grid"></div>
+</dialog>
+
+<!-- Deity Codex Modal (5 Deities + Lore + 30 Sacred Prophecies) -->
+<dialog id="deityCodexDialog" class="deity-dialog" aria-labelledby="deityCodexHeading">
+  <div class="dialog-header">
+    <div>
+      <h2 id="deityCodexHeading">คัมภีร์ระบบเทพเจ้า 5 องค์ &amp; คำทำนาย 30 แบบ</h2>
+      <p>ตุ๊กตาเทพเจ้า 3D สุดลิมิเต็ด โอกาสคีบติด 5% ทุกองค์ พร้อมประวัติตำนานและคำทำนายศักดิ์สิทธิ์เฉพาะองค์</p>
+    </div>
+    <button type="button" id="closeDeityCodex" aria-label="ปิดคัมภีร์เทพเจ้า" class="close">×</button>
+  </div>
+  <div id="deityTabs" class="deity-tabs" role="tablist" aria-label="เลือกองค์เทพเจ้า"></div>
+  <div id="deityDetailStage" class="deity-detail-stage"></div>
+</dialog>
+
 <div id="toast" class="toast" role="status"></div>
-<script type="module" src="js/app.js"></script>
+<script type="module" src="/src/app.ts"></script>
 </body>
 </html>
