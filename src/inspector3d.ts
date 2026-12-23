@@ -1,12 +1,21 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createDoll3D, detectSoftwareGl, disposeObject3D } from './dolls3d';
-import type { DollSpec } from './types';
+import {
+  createDoll3D,
+  detectSoftwareGl,
+  disposeObject3D,
+  getDollRig,
+  setDollRigState,
+  updateDollRig,
+  type DollRig,
+} from './dolls3d';
+import type { DollAnimState, DollSpec } from './types';
 
 export interface DollInspectorOptions {
   background?: string;
   initialDistance?: number;
+  onPokeDoll?: (spec: DollSpec, mood: DollAnimState, emoji: string) => void;
 }
 
 function createPedestalShadow(): THREE.CanvasTexture {
@@ -32,20 +41,25 @@ function createPedestalShadow(): THREE.CanvasTexture {
  * Interactive 3D Doll Inspector Viewer:
  * - Full 360° drag rotation (mouse & touch)
  * - Smooth zoom in & out (wheel, pinch, + / - buttons)
- * - Auto-rotate toggle & smooth reset camera
+ * - Live 5-state doll animations (Idle, Happy, Shy, Surprise, Grab)
+ * - Click/tap on doll to poke and trigger voice + emoji reaction
  * - Software WebGL safe with coalesced on-demand rendering
  */
 export class DollInspector3D {
   private container: HTMLElement;
+  private onPokeDoll?: (spec: DollSpec, mood: DollAnimState, emoji: string) => void;
   private isSoftwareGl: boolean;
   private disposed = false;
   private frameId = 0;
   private renderBusy = false;
   private renderDirty = false;
+  private swAnimFramesLeft = 0;
   private defaultDistance: number;
   public autoRotateEnabled: boolean;
   private popAnim = 0;
   private currentDoll: THREE.Group | null = null;
+  private currentRig: DollRig | null = null;
+  private currentSpec: DollSpec | null = null;
   private clock = new THREE.Clock();
 
   private scene!: THREE.Scene;
@@ -57,12 +71,19 @@ export class DollInspector3D {
   private _resizeObserver!: ResizeObserver;
   private _onContextLost!: (e: Event) => void;
   private _onContextRestored!: () => void;
+  private _onPointerDown!: (e: PointerEvent) => void;
+  private _onPointerUp!: (e: PointerEvent) => void;
+  private _downPos = { x: 0, y: 0, time: 0 };
 
   private _targetCamPos: THREE.Vector3 | null = null;
   private _targetLookAt = new THREE.Vector3(0, 0.84, 0);
 
-  constructor(container: HTMLElement, { background = '#faf3ff', initialDistance = 3.1 }: DollInspectorOptions = {}) {
+  constructor(
+    container: HTMLElement,
+    { background = '#faf3ff', initialDistance = 3.1, onPokeDoll }: DollInspectorOptions = {}
+  ) {
     this.container = container;
+    this.onPokeDoll = onPokeDoll;
     this.isSoftwareGl = detectSoftwareGl();
     this.defaultDistance = initialDistance;
     this.autoRotateEnabled = !this.isSoftwareGl;
@@ -104,10 +125,10 @@ export class DollInspector3D {
     this.scene.environment = this.envRT.texture;
     pmrem.dispose();
 
-    const hemi = new THREE.HemisphereLight(0xf6eeff, 0xffe6d9, 1.1);
+    const hemi = new THREE.HemisphereLight(0xf6eeff, 0xffe6d9, 1.12);
     this.scene.add(hemi);
 
-    const key = new THREE.DirectionalLight(0xfff5e6, 1.45);
+    const key = new THREE.DirectionalLight(0xfff5e6, 1.48);
     key.position.set(2.5, 4.5, 3.6);
     if (!this.isSoftwareGl) {
       key.castShadow = true;
@@ -121,7 +142,7 @@ export class DollInspector3D {
     }
     this.scene.add(key);
 
-    const rim = new THREE.DirectionalLight(0xffb5df, 0.85);
+    const rim = new THREE.DirectionalLight(0xffb5df, 0.88);
     rim.position.set(-2.8, 2.4, -2.8);
     this.scene.add(rim);
 
@@ -184,6 +205,32 @@ export class DollInspector3D {
       this.requestRender();
     });
 
+    this._onPointerDown = (e: PointerEvent): void => {
+      this._downPos = { x: e.clientX, y: e.clientY, time: performance.now() };
+    };
+    this._onPointerUp = (e: PointerEvent): void => {
+      if (!this.currentSpec || !this.currentRig) return;
+      const dist = Math.hypot(e.clientX - this._downPos.x, e.clientY - this._downPos.y);
+      const elapsedMs = performance.now() - this._downPos.time;
+      if (dist < 8 && elapsedMs < 320) {
+        const moods: DollAnimState[] = ['happy', 'shy', 'surprise'];
+        const mood = moods[Math.floor(Math.random() * moods.length)];
+        this.playAnimation(mood, 2.2);
+        const emojis = this.currentSpec.hoverEmojis.length ? this.currentSpec.hoverEmojis : ['❤️', '✨'];
+        const emoji =
+          mood === 'shy'
+            ? '😳'
+            : mood === 'surprise'
+              ? '😮'
+              : emojis[Math.floor(Math.random() * emojis.length)];
+        if (this.onPokeDoll) {
+          this.onPokeDoll(this.currentSpec, mood, emoji);
+        }
+      }
+    };
+    this.renderer.domElement.addEventListener('pointerdown', this._onPointerDown);
+    this.renderer.domElement.addEventListener('pointerup', this._onPointerUp);
+
     this._resizeObserver = new ResizeObserver(() => this.resize());
     this._resizeObserver.observe(this.container);
 
@@ -208,14 +255,27 @@ export class DollInspector3D {
       this.scene.remove(this.currentDoll);
       disposeObject3D(this.currentDoll);
       this.currentDoll = null;
+      this.currentRig = null;
     }
     const doll = createDoll3D(spec);
     doll.position.set(0, 0, 0);
     this.scene.add(doll);
     this.currentDoll = doll;
+    this.currentRig = getDollRig(doll);
+    this.currentSpec = spec;
+    setDollRigState(this.currentRig, 'happy', 2.0);
     this.popAnim = animatePop && !this.isSoftwareGl ? 0.01 : 0;
     this.resetView(false);
     this.requestRender();
+  }
+
+  public playAnimation(state: DollAnimState, duration = 2.6): void {
+    if (!this.currentRig) return;
+    setDollRigState(this.currentRig, state, state === 'idle' ? 0 : duration);
+    if (this.isSoftwareGl) {
+      this.swAnimFramesLeft = 8;
+      this.requestRender();
+    }
   }
 
   public zoomBy(factor: number): void {
@@ -298,10 +358,17 @@ export class DollInspector3D {
     this.frameId = requestAnimationFrame(() => {
       if (this.disposed) return;
       this.renderDirty = false;
+      if (this.currentRig) {
+        updateDollRig(this.currentRig, 0.08, this.clock.getElapsedTime());
+      }
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
       this._afterDraw(() => {
         this.renderBusy = false;
+        if (this.swAnimFramesLeft > 0) {
+          this.swAnimFramesLeft -= 1;
+          this.renderDirty = true;
+        }
         if (this.renderDirty) this.requestRender();
       });
     });
@@ -311,6 +378,7 @@ export class DollInspector3D {
     const tick = (): void => {
       if (this.disposed) return;
       const dt = Math.min(0.05, this.clock.getDelta());
+      const elapsed = this.clock.elapsedTime;
 
       if (this._targetCamPos) {
         this.camera.position.lerp(this._targetCamPos, 1 - Math.exp(-9 * dt));
@@ -330,15 +398,8 @@ export class DollInspector3D {
             this.currentDoll.scale.setScalar(1);
             this.popAnim = 0;
           }
-        } else {
-          const b = 1 + Math.sin(this.clock.elapsedTime * 2.4) * 0.018;
-          this.currentDoll.scale.set(1 / Math.sqrt(b), b, 1 / Math.sqrt(b));
         }
-        this.currentDoll.traverse((child) => {
-          if (child.userData.deitySpin) {
-            child.rotation.z += dt * 1.15;
-          }
-        });
+        updateDollRig(this.currentRig, dt, elapsed);
       }
 
       this.controls.update();
@@ -355,6 +416,8 @@ export class DollInspector3D {
     if (this._resizeObserver) this._resizeObserver.disconnect();
     if (this.controls) this.controls.dispose();
     if (this.renderer?.domElement) {
+      this.renderer.domElement.removeEventListener('pointerdown', this._onPointerDown);
+      this.renderer.domElement.removeEventListener('pointerup', this._onPointerUp);
       this.renderer.domElement.removeEventListener('webglcontextlost', this._onContextLost);
       this.renderer.domElement.removeEventListener('webglcontextrestored', this._onContextRestored);
     }

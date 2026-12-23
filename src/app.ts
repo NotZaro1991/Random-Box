@@ -23,11 +23,15 @@ import { initAdminPanel } from './adminPanel';
 import { createBgmPlayer } from './bgm';
 import { initLoftTicker } from './loftTicker';
 import { GrabEffectsEngine } from './grabEffects';
+import { dollAudio } from './dollAudio';
 import type {
   BgmState,
+  DollAnimState,
   DollSeriesId,
   DollSpec,
+  DollVoiceEvent,
   DrawnFortune,
+  FloatingEmojiEvent,
   FortuneCategory,
   FortuneSummary,
   GrabEffectDef,
@@ -54,8 +58,8 @@ function $<T extends HTMLElement = HTMLElement>(selector: string): T {
 }
 
 const STORAGE_HISTORY = 'lucky-claw-history-v3';
-const STORAGE_COLLECTION = 'lucky-claw-collection-v2';
-const STORAGE_SOUND = 'lucky-claw-sound';
+const STORAGE_COLLECTION = 'lucky-claw-collection-v3';
+const STORAGE_COUNTS = 'lucky-claw-counts-v3';
 const STORAGE_SKIN = 'lucky-claw-skin-v1';
 const STORAGE_TITLE = 'lucky-claw-title-v1';
 const STORAGE_PROGRESS = 'lucky-claw-progress-v1';
@@ -76,13 +80,13 @@ let selectedTitleTier: 'all' | 'unlocked' | TitleTier = 'all';
 let selectedCodexDeityId = DEITY_DOLLS[0].id;
 let busy = false;
 let credits = 0;
-let soundEnabled = false;
 let currentReading: StoredReading | null = null;
 let currentModalDoll: DollSpec | null = null;
 let history: StoredReading[] = [];
 const recentFortuneIdsByCat: Partial<Record<FortuneCategory, string[]>> = {};
 let recentDeityFortuneIds: string[] = [];
 const collectedIds = new Set<string>();
+const collectedCounts: Record<string, number> = {};
 let attempts = 0;
 let wins = 0;
 let toastTimer: number | undefined;
@@ -119,10 +123,15 @@ function syncDerivedProgressStats(): void {
   ids.forEach((id) => {
     const doll = DOLL_CATALOG.find((d) => d.id === id);
     if (!doll) return;
-    if (doll.rarity === 'rare' || doll.rarity === 'epic' || doll.rarity === 'deity') {
+    if (
+      doll.rarity === 'rare' ||
+      doll.rarity === 'epic' ||
+      doll.rarity === 'legendary' ||
+      doll.rarity === 'mythical'
+    ) {
       rareOrHigher += 1;
     }
-    if (doll.rarity === 'deity') {
+    if (doll.rarity === 'mythical') {
       deityCount += 1;
     }
   });
@@ -155,7 +164,20 @@ try {
       }
     });
   }
-  soundEnabled = localStorage.getItem(STORAGE_SOUND) === 'on';
+  const savedCounts: unknown = JSON.parse(localStorage.getItem(STORAGE_COUNTS) || '{}');
+  if (savedCounts && typeof savedCounts === 'object') {
+    Object.entries(savedCounts as Record<string, unknown>).forEach(([id, val]) => {
+      const n = Number(val);
+      if (DOLL_CATALOG.some((d) => d.id === id) && Number.isFinite(n) && n > 0) {
+        collectedCounts[id] = Math.floor(n);
+        collectedIds.add(id);
+      }
+    });
+  }
+  collectedIds.forEach((id) => {
+    if (!collectedCounts[id]) collectedCounts[id] = 1;
+  });
+
   const savedSkin = localStorage.getItem(STORAGE_SKIN);
   if (savedSkin && CABINET_SKINS.some((s) => s.id === savedSkin)) {
     selectedSkinId = savedSkin;
@@ -211,35 +233,35 @@ if (!unlockedTitleIds.has(selectedTitleId)) {
   selectedTitleId = DEFAULT_STARTER_TITLE_ID;
 }
 
-// Procedural Web Audio sound effects
-let audioCtx: AudioContext | null = null;
+// Procedural Web Audio sound effects & doll voices (routed through dollAudio engine)
 function playToneSequence(notes: ToneSpec[]): void {
-  if (!soundEnabled) return;
-  try {
-    const AudioCtxCtor =
-      window.AudioContext ||
-      (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtxCtor) return;
-    audioCtx = audioCtx || new AudioCtxCtor();
-    audioCtx.resume().catch(() => {});
-    const ctx = audioCtx;
-    notes.forEach(([freq, delaySec, durSec, type = 'sine', gainVal = 0.055]) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      const t = ctx.currentTime + delaySec;
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, t);
-      gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.linearRampToValueAtTime(gainVal, t + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + durSec);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(t);
-      osc.stop(t + durSec + 0.02);
-    });
-  } catch {
-    // Audio unavailable
-  }
+  dollAudio.playToneSequence(notes);
+}
+
+function spawnFloatingEmoji(
+  container: HTMLElement,
+  emoji: string,
+  xPercent = 50,
+  yPercent = 45
+): void {
+  const el = document.createElement('span');
+  el.className = 'floating-emoji';
+  el.textContent = emoji;
+  el.style.left = `${xPercent}%`;
+  el.style.top = `${yPercent}%`;
+  el.style.setProperty('--drift', `${Math.round((Math.random() - 0.5) * 34)}px`);
+  container.append(el);
+  window.setTimeout(() => {
+    el.remove();
+  }, 1400);
+}
+
+function animStateToVoiceEvent(state: DollAnimState): DollVoiceEvent {
+  if (state === 'happy') return 'happy';
+  if (state === 'shy') return 'shy';
+  if (state === 'surprise') return 'surprise';
+  if (state === 'grab') return 'grab';
+  return 'greet';
 }
 
 function toast(msg: string): void {
@@ -253,7 +275,35 @@ function toast(msg: string): void {
 function updateSummaryBadges(summary: FortuneSummary | null | undefined): void {
   if (!summary) return;
   const activeCount = summary.enabled ?? summary.total ?? 700;
-  $('#fortuneCountLabel').textContent = `เลือก 1 หมวด · ${activeCount} + เทพเจ้า 30 คำทำนาย`;
+  $('#fortuneCountLabel').textContent = `เลือก 1 หมวด · ${activeCount} + ระดับเทพ 30 คำทำนาย`;
+}
+
+function updateCollectionProgressUi(): void {
+  const count = collectedIds.size;
+  const total = DOLL_CATALOG.length;
+  const pct = Math.round((count / Math.max(1, total)) * 100);
+  $('#collectionCount').textContent = `${count}/${total}`;
+  $('#catalogProgress').textContent = `สะสมแล้ว ${count} / ${total} แบบ`;
+  $('#catalogProgressPct').textContent = `${pct}%`;
+  $('#catalogProgressBar').style.width = `${pct}%`;
+
+  const completedSeries = DOLL_SERIES.filter((s) => s.id !== 'all').filter((s) => {
+    const items = DOLL_CATALOG.filter((d) => d.series === s.id);
+    return items.length > 0 && items.every((d) => collectedIds.has(d.id));
+  });
+
+  const banner = $('#collectionCompleteBanner');
+  if (count === total) {
+    banner.textContent =
+      '🏆 สุดยอดตำนาน! คุณสะสมตุ๊กตา 3D ครบทั้งหมด 35 / 35 แบบ (100%) ครบทั้ง 5 คอลเลกชันแล้ว!';
+    banner.classList.remove('hidden');
+  } else if (completedSeries.length > 0) {
+    const names = completedSeries.map((s) => s.en).join(' · ');
+    banner.textContent = `🎉 สะสมครบคอลเลกชันแล้ว (${completedSeries.length}/5): ${names}`;
+    banner.classList.remove('hidden');
+  } else {
+    banner.classList.add('hidden');
+  }
 }
 
 function saveState(): void {
@@ -261,15 +311,14 @@ function saveState(): void {
   try {
     localStorage.setItem(STORAGE_HISTORY, JSON.stringify(history));
     localStorage.setItem(STORAGE_COLLECTION, JSON.stringify(Array.from(collectedIds)));
-    localStorage.setItem(STORAGE_SOUND, soundEnabled ? 'on' : 'off');
+    localStorage.setItem(STORAGE_COUNTS, JSON.stringify(collectedCounts));
     localStorage.setItem(STORAGE_SKIN, selectedSkinId);
     localStorage.setItem(STORAGE_TITLE, selectedTitleId);
     localStorage.setItem(STORAGE_PROGRESS, JSON.stringify(progressStats));
   } catch {
     // Ignore storage quota errors
   }
-  $('#collectionCount').textContent = `${collectedIds.size}/${DOLL_CATALOG.length}`;
-  $('#catalogProgress').textContent = `สะสมแล้ว ${collectedIds.size} / ${DOLL_CATALOG.length} แบบ`;
+  updateCollectionProgressUi();
 }
 
 function updateTitleUnlockSummary(): void {
@@ -320,7 +369,7 @@ function updateTargetOddsLabel(dollSpec: DollSpec | null): void {
     $('#targetOddsLabel').textContent =
       `เล็งอยู่: ${dollSpec.name} · โอกาส ${dollSpec.catchRate}% (${rarityLabel})`;
   } else {
-    $('#targetOddsLabel').textContent = 'โอกาสคีบเฉพาะตัว 5%–74%';
+    $('#targetOddsLabel').textContent = 'โอกาสคีบเฉพาะตัว 5%–70%';
   }
 }
 
@@ -382,24 +431,51 @@ function nudgeInsertCoin(): void {
 }
 
 function updateSoundButton(): void {
+  const on = dollAudio.isEnabled();
+  const volPct = Math.round(dollAudio.getVolume() * 100);
   const btn = $<HTMLButtonElement>('#sound');
-  btn.setAttribute('aria-pressed', String(soundEnabled));
-  btn.title = soundEnabled ? 'ปิดเสียงเอฟเฟกต์' : 'เปิดเสียงเอฟเฟกต์';
+  btn.setAttribute('aria-pressed', String(on));
+  btn.title = on ? 'ปิดเสียงตุ๊กตาและเอฟเฟกต์' : 'เปิดเสียงตุ๊กตาและเอฟเฟกต์';
   btn.setAttribute('aria-label', btn.title);
   const waves = btn.querySelector('.soundwaves');
   if (waves) {
-    waves.setAttribute('d', soundEnabled ? 'M17 9q3 3 0 6M20 6q6 6 0 12' : 'm17 9 4 6m0-6-4 6');
+    waves.setAttribute('d', on ? 'M17 9q3 3 0 6M20 6q6 6 0 12' : 'm17 9 4 6m0-6-4 6');
   }
+  const volInput = document.querySelector<HTMLInputElement>('#sfxVolume');
+  const volVal = document.querySelector<HTMLElement>('#sfxVolValue');
+  const statusEl = document.querySelector<HTMLElement>('#sfxStatusText');
+  if (volInput) volInput.value = String(volPct);
+  if (volVal) volVal.textContent = `${volPct}%`;
+  if (statusEl) statusEl.textContent = on ? 'เปิดเสียงอยู่' : 'ปิดเสียงชั่วคราว';
 }
+
+const emojiOverlay = $('#emojiOverlay');
+const inlineEmojiOverlay = $('#inlineEmojiOverlay');
+const modalEmojiOverlay = $('#modalEmojiOverlay');
 
 // Initialize 3D Claw Machine
 const clawMachine = new ClawMachine3D($('#clawCanvasMount'), {
-  onSelectDoll: (dollSpec) => {
+  onSelectDoll: (dollSpec, _index, emojiEvent) => {
     const rarityLabel = RARITY_META[dollSpec.rarity].label;
     $('#aimBanner').textContent =
-      `กำลังเล็ง: ${dollSpec.emoji} ${dollSpec.name} · โอกาสคีบ ${dollSpec.catchRate}% (${rarityLabel})`;
+      `กำลังเล็ง: ${dollSpec.emoji} ${dollSpec.name} · โอกาสคีบ ${dollSpec.catchRate}% (${rarityLabel}) · "${dollSpec.voice.catchphrase}"`;
     updateTargetOddsLabel(dollSpec);
-    playToneSequence([[587, 0, 0.12]]);
+    dollAudio.playDollVoice(
+      dollSpec,
+      emojiEvent?.mood === 'shy' ? 'shy' : 'happy'
+    );
+  },
+  onHoverDoll: (dollSpec, emojiEvent: FloatingEmojiEvent) => {
+    const voiceEv: DollVoiceEvent =
+      emojiEvent.mood === 'shy'
+        ? 'shy'
+        : emojiEvent.mood === 'surprise'
+          ? 'surprise'
+          : 'greet';
+    dollAudio.playDollVoice(dollSpec, voiceEv);
+  },
+  onEmojiEvent: (ev: FloatingEmojiEvent) => {
+    spawnFloatingEmoji(emojiOverlay, ev.emoji, ev.xPercent, ev.yPercent);
   },
 });
 
@@ -442,6 +518,10 @@ function ensureInlineInspector(): DollInspector3D {
     inlineInspector = new DollInspector3D($('#inlineViewerMount'), {
       background: '#faf3ff',
       initialDistance: 3.15,
+      onPokeDoll: (spec, mood, emoji) => {
+        dollAudio.playDollVoice(spec, animStateToVoiceEvent(mood));
+        spawnFloatingEmoji(inlineEmojiOverlay, emoji, 50 + (Math.random() - 0.5) * 24, 34);
+      },
     });
     $('#inlineAutoRotate').setAttribute('aria-pressed', String(inlineInspector.autoRotateEnabled));
   }
@@ -451,24 +531,26 @@ function ensureInlineInspector(): DollInspector3D {
 function openModalViewer(dollSpec: DollSpec): void {
   currentModalDoll = dollSpec;
   const dlg = $<HTMLDialogElement>('#viewerDialog');
-  const owned = collectedIds.has(dollSpec.id);
+  const ownedCount = collectedCounts[dollSpec.id] || 0;
   const rarityLabel = RARITY_META[dollSpec.rarity].label;
   $('#modalDollName').textContent = `${dollSpec.emoji} ${dollSpec.name}`;
   $('#modalDollSub').textContent =
-    `${rarityLabel} · โอกาสคีบ ${dollSpec.catchRate}% · ${dollSpec.tagline}${owned ? ' · เก็บเข้าคลังแล้ว' : ''}`;
+    `${rarityLabel} · โอกาสคีบ ${dollSpec.catchRate}% · ${dollSpec.tagline}${ownedCount > 0 ? ` · จับได้แล้ว ${ownedCount} ตัว` : ''}`;
 
   const loreBox = $('#modalDollLore');
   if (dollSpec.lore) {
     loreBox.classList.remove('hidden');
-    $('#modalDollLoreHead').textContent = `⛩️ ประวัติเทพเจ้า · ${dollSpec.deityDomain || dollSpec.name}`;
-    $('#modalDollLoreText').textContent = `${dollSpec.lore} (${dollSpec.luckyTrait})`;
+    $('#modalDollLoreHead').textContent = `🌟 ตำนานระดับสูง · ${dollSpec.deityDomain || dollSpec.name}`;
+    $('#modalDollLoreText').textContent =
+      `${dollSpec.lore} · บุคลิก: ${dollSpec.personality} · เสียงประจำตัว: "${dollSpec.voice.catchphrase}"`;
   } else {
     loreBox.classList.remove('hidden');
-    $('#modalDollLoreHead').textContent = '✦ พลังสัญลักษณ์ประจำตุ๊กตา';
-    $('#modalDollLoreText').textContent = dollSpec.luckyTrait;
+    $('#modalDollLoreHead').textContent = `✦ บุคลิก & พลังนำโชค · "${dollSpec.voice.catchphrase}"`;
+    $('#modalDollLoreText').textContent = `${dollSpec.personality} — ${dollSpec.luckyTrait}`;
   }
 
   dlg.showModal();
+  dollAudio.playDollVoice(dollSpec, 'greet');
   progressStats.inspections += 1;
   checkTitleUnlocks(true);
 
@@ -477,11 +559,16 @@ function openModalViewer(dollSpec: DollSpec): void {
       modalInspector = new DollInspector3D($('#modalViewerMount'), {
         background: '#f9f2ff',
         initialDistance: 2.95,
+        onPokeDoll: (spec, mood, emoji) => {
+          dollAudio.playDollVoice(spec, animStateToVoiceEvent(mood));
+          spawnFloatingEmoji(modalEmojiOverlay, emoji, 50 + (Math.random() - 0.5) * 24, 34);
+        },
       });
       $('#modalAutoRotate').setAttribute('aria-pressed', String(modalInspector.autoRotateEnabled));
     }
     modalInspector.resize();
     modalInspector.setDoll(dollSpec, { animatePop: true });
+    spawnFloatingEmoji(modalEmojiOverlay, dollSpec.hoverEmojis[0] || '✨', 50, 32);
   });
 }
 
@@ -492,7 +579,7 @@ function setBusy(on: boolean): void {
   $<HTMLButtonElement>('#missTryAgain').disabled = on;
   $<HTMLButtonElement>('#missRestock').disabled = on;
   $<HTMLButtonElement>('#grabAgainBtn').disabled = on;
-  document.querySelectorAll<HTMLButtonElement>('.category').forEach((b) => {
+  document.querySelectorAll<HTMLButtonElement>('.category, .dpad-btn').forEach((b) => {
     b.disabled = on;
   });
   $('#joystick').classList.toggle('active', on);
@@ -578,7 +665,14 @@ function getLevelDisplayLabel(fortune: DrawnFortune): string {
 
 async function renderWinResult(dollSpec: DollSpec, fortune: DrawnFortune): Promise<void> {
   const isNew = !collectedIds.has(dollSpec.id);
+  const seriesItems = DOLL_CATALOG.filter((d) => d.series === dollSpec.series);
+  const wasSeriesComplete = seriesItems.every((d) => collectedIds.has(d.id));
+
   collectedIds.add(dollSpec.id);
+  collectedCounts[dollSpec.id] = (collectedCounts[dollSpec.id] || 0) + 1;
+
+  const isSeriesJustCompleted =
+    !wasSeriesComplete && seriesItems.every((d) => collectedIds.has(d.id));
 
   if (fortune.isDeityOracle) {
     recentDeityFortuneIds.unshift(fortune.id);
@@ -591,7 +685,7 @@ async function renderWinResult(dollSpec: DollSpec, fortune: DrawnFortune): Promi
 
   await playGiftBoxRevealAnimation(fortune);
 
-  const isDeity = Boolean(fortune.isDeityOracle || dollSpec.rarity === 'deity');
+  const isDeity = Boolean(fortune.isDeityOracle || dollSpec.rarity === 'mythical');
   const isSpecial = fortune.level === 'special';
   $('#reading').classList.toggle('is-special', isSpecial);
   $('#reading').classList.toggle('is-deity', isDeity);
@@ -607,7 +701,19 @@ async function renderWinResult(dollSpec: DollSpec, fortune: DrawnFortune): Promi
   history.unshift(currentReading);
   history = history.slice(0, 80);
   saveState();
+  renderSeriesTabs();
   renderCatalogGrid();
+
+  if (isSeriesJustCompleted) {
+    const seriesMeta = DOLL_SERIES.find((s) => s.id === dollSpec.series);
+    playToneSequence([
+      [523, 0, 0.1, 'triangle', 0.06],
+      [659, 0.08, 0.1, 'triangle', 0.06],
+      [784, 0.16, 0.12, 'triangle', 0.07],
+      [1046, 0.24, 0.28, 'sine', 0.075],
+    ]);
+    toast(`🎊 ยินดีด้วย! สะสมครบคอลเลกชัน ${seriesMeta?.en || ''} (7/7) แล้ว!`);
+  }
 
   const rarityLabel = RARITY_META[dollSpec.rarity].label;
   $('#readingHeader').textContent = isDeity
@@ -684,7 +790,7 @@ async function handleGrab(): Promise<void> {
   let drawRes: { fortune?: DrawnFortune; summary?: FortuneSummary; error?: string } | null = null;
   if (willCatch) {
     try {
-      if (targetDoll.rarity === 'deity') {
+      if (targetDoll.rarity === 'mythical' || DEITY_DOLLS.some((d) => d.id === targetDoll.id)) {
         drawRes = {
           fortune: drawDeityFortune(targetDoll, recentDeityFortuneIds),
           summary: getFortuneSummary(),
@@ -710,15 +816,16 @@ async function handleGrab(): Promise<void> {
         updateTargetOddsLabel(doll);
       } else if (phase === 'descend') {
         $('#machineStatus').textContent = 'กำลังหย่อนขาคีบลงไป...';
+        dollAudio.playDollVoice(doll, 'surprise');
       } else if (phase === 'grip') {
-        $('#machineStatus').textContent = 'หนีบตุ๊กตาแล้ว!';
-        playToneSequence([[640, 0, 0.12]]);
+        $('#machineStatus').textContent = `หนีบ ${doll.name} แล้ว! "${doll.voice.catchphrase}"`;
+        dollAudio.playDollVoice(doll, 'grab');
       } else if (phase === 'lift') {
         $('#machineStatus').textContent = `กำลังยก ${doll.name} ขึ้น... (โอกาสติดมือ ${doll.catchRate}%)`;
       } else if (phase === 'carry') {
         $('#machineStatus').textContent =
-          doll.rarity === 'deity'
-            ? `ปาฏิหาริย์ 5%! คีบเทพเจ้า ${doll.name} ติดมือแล้ว!`
+          doll.rarity === 'mythical'
+            ? `ปาฏิหาริย์ 5%! คีบระดับเทพ ${doll.name} ติดมือแล้ว!`
             : 'คีบติดแน่น! กำลังส่งลงช่องรับของขวัญ';
       } else if (phase === 'win') {
         const fx = grabFx.trigger('win');
@@ -726,7 +833,8 @@ async function handleGrab(): Promise<void> {
         clawMachine.trigger3dBurst(fx.hex3d, 'chute');
         $('#machineStatus').textContent = `คีบได้ ${doll.name} แล้ว! (${fx.icon} ${fx.name})`;
         $('#prizeDoorLabel').textContent = `ได้รับ ${doll.emoji} ${doll.name}!`;
-        if (doll.rarity === 'deity') {
+        dollAudio.playDollVoice(doll, 'win');
+        if (doll.rarity === 'mythical') {
           playToneSequence([
             ...fx.sfx,
             [1318, 0.32, 0.34, 'sine', 0.07],
@@ -739,6 +847,7 @@ async function handleGrab(): Promise<void> {
         const fx = grabFx.trigger('miss');
         showGrabEffectBanner(fx);
         playToneSequence(fx.sfx);
+        dollAudio.playDollVoice(doll, 'miss');
         clawMachine.trigger3dBurst(fx.hex3d, 'claw');
         if (fx.cabinetShake) {
           triggerCabinetShake();
@@ -765,7 +874,7 @@ async function handleGrab(): Promise<void> {
         progressStats.maxWinStreak,
         progressStats.currentWinStreak
       );
-      if (drawRes.fortune.isDeityOracle || outcome.doll.rarity === 'deity') {
+      if (drawRes.fortune.isDeityOracle || outcome.doll.rarity === 'mythical') {
         progressStats.deityWins += 1;
       } else if (drawRes.fortune.level === 'special') {
         progressStats.specialCount += 1;
@@ -815,11 +924,11 @@ function handleRestock(pinnedId: string | null = null): void {
         : `ส่ง ${doll.name} ลงตู้แล้ว หยอดเหรียญเพื่อเริ่มคีบได้เลย!`;
     toast(`ส่ง ${doll.name} (โอกาสคีบ ${doll.catchRate}%) ลงตู้แล้ว!`);
   } else {
-    $('#aimBanner').textContent = 'สุ่มตุ๊กตาชุดใหม่ 12 ตัวลงตู้แล้ว — คลิกเล็งเพื่อดูโอกาสคีบแต่ละตัว';
+    $('#aimBanner').textContent = 'สุ่มตุ๊กตาชุดใหม่ 14 ตัวลงตู้แล้ว — ชี้/คลิกโต้ตอบ หรือใช้ลูกศรบังคับขาคีบ';
     updateTargetOddsLabel(null);
     $('#machineStatus').textContent =
       credits > 0 ? 'เติมตุ๊กตาชุดใหม่เรียบร้อย พร้อมคีบ!' : 'เติมตุ๊กตาชุดใหม่แล้ว หยอดเหรียญเพื่อเริ่มคีบ!';
-    toast(`สุ่มตุ๊กตาใหม่ 12 ตัวจาก ${DOLL_CATALOG.length} แบบ (รวมเทพเจ้า 5%) ลงตู้แล้ว`);
+    toast(`สุ่มตุ๊กตาใหม่ 14 ตัวจาก ${DOLL_CATALOG.length} แบบ (รวม Mythical 5%) ลงตู้แล้ว`);
   }
   progressStats.restocks += 1;
   checkTitleUnlocks(true);
@@ -876,15 +985,21 @@ async function copyCurrentReading(): Promise<void> {
   toast(ok ? 'คัดลอกคำทำนายเรียบร้อยแล้ว!' : 'ไม่สามารถคัดลอกได้ในเบราว์เซอร์นี้');
 }
 
-// 30-Doll Series Filter Tabs & Grid
+// 35-Doll Collection Filter Tabs & Upgraded Grid
 function renderSeriesTabs(): void {
   const container = $('#seriesTabs');
   container.replaceChildren();
   DOLL_SERIES.forEach((s) => {
+    const items =
+      s.id === 'all' ? DOLL_CATALOG : DOLL_CATALOG.filter((d) => d.series === s.id);
+    const ownedInSeries = items.filter((d) => collectedIds.has(d.id)).length;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `series-tab${selectedSeries === s.id ? ' active' : ''}`;
-    btn.textContent = s.label;
+    btn.textContent =
+      s.id === 'all'
+        ? `ทั้งหมด (${ownedInSeries}/${items.length})`
+        : `${s.en} (${ownedInSeries}/${items.length})`;
     btn.setAttribute('role', 'tab');
     btn.setAttribute('aria-selected', String(selectedSeries === s.id));
     btn.addEventListener('click', () => {
@@ -905,18 +1020,18 @@ function renderCatalogGrid(): void {
       : DOLL_CATALOG.filter((d) => d.series === selectedSeries);
 
   list.forEach((doll) => {
-    const owned = collectedIds.has(doll.id);
-    const isDeity = doll.rarity === 'deity';
+    const ownedCount = collectedCounts[doll.id] || 0;
+    const owned = ownedCount > 0;
     const rarityMeta = RARITY_META[doll.rarity];
     const card = document.createElement('article');
-    card.className = `doll-card${owned ? ' collected' : ''}${isDeity ? ' is-deity' : ''}`;
+    card.className = `doll-card is-${doll.rarity}${owned ? ' collected' : ''}`;
 
     const top = document.createElement('div');
     top.className = 'doll-card-top';
 
     const avatar = document.createElement('div');
     avatar.className = 'doll-avatar';
-    avatar.style.background = `linear-gradient(145deg, ${doll.palette.belly}, ${doll.palette.fur})`;
+    avatar.style.background = `linear-gradient(145deg, ${doll.palette.belly}, ${doll.palette.primary})`;
     avatar.textContent = doll.emoji;
 
     const info = document.createElement('div');
@@ -926,13 +1041,20 @@ function renderCatalogGrid(): void {
 
     const oddsLine = document.createElement('div');
     oddsLine.className = `doll-odds-line tabular ${rarityMeta.tone}`;
-    oddsLine.textContent = isDeity
-      ? `⛩️ ${rarityMeta.label} · โอกาสคีบ ${doll.catchRate}%`
-      : `${rarityMeta.label} · โอกาสคีบ ${doll.catchRate}%`;
+    oddsLine.textContent =
+      doll.rarity === 'mythical'
+        ? `🌟 ${rarityMeta.en} · ${doll.catchRate}%`
+        : `${rarityMeta.en} · โอกาสคีบ ${doll.catchRate}%`;
 
     const meta = document.createElement('div');
     meta.className = `doll-card-meta${owned ? ' is-owned' : ''}`;
-    meta.textContent = owned ? 'เก็บเข้าคลังแล้ว' : doll.en;
+    meta.textContent = owned ? doll.en : `${doll.en} · ยังไม่สะสม`;
+    if (owned) {
+      const badge = document.createElement('span');
+      badge.className = 'doll-count-badge tabular';
+      badge.textContent = `จับได้ ${ownedCount} ตัว`;
+      meta.append(badge);
+    }
 
     info.append(title, oddsLine, meta);
     top.append(avatar, info);
@@ -941,13 +1063,36 @@ function renderCatalogGrid(): void {
     tagline.className = 'doll-tagline';
     tagline.textContent = doll.tagline;
 
+    const personality = document.createElement('p');
+    personality.className = 'doll-personality';
+    personality.textContent = `บุคลิก: ${doll.personality}`;
+
+    const voiceQuote = document.createElement('div');
+    voiceQuote.className = 'doll-voice-quote';
+    voiceQuote.textContent = `💬 "${doll.voice.catchphrase}"`;
+
     const actions = document.createElement('div');
     actions.className = 'doll-card-actions';
+
+    const voiceBtn = document.createElement('button');
+    voiceBtn.type = 'button';
+    voiceBtn.className = 'secondary doll-voice-mini';
+    voiceBtn.title = `ฟังเสียง ${doll.name}`;
+    voiceBtn.setAttribute('aria-label', `ฟังเสียง ${doll.name}`);
+    voiceBtn.textContent = '🔊';
+    voiceBtn.addEventListener('click', () => {
+      if (!dollAudio.isEnabled()) {
+        dollAudio.setEnabled(true);
+        updateSoundButton();
+      }
+      dollAudio.playDollVoice(doll, 'happy');
+      toast(`${doll.emoji} ${doll.name}: "${doll.voice.catchphrase}"`);
+    });
 
     const viewBtn = document.createElement('button');
     viewBtn.type = 'button';
     viewBtn.className = 'secondary';
-    viewBtn.textContent = isDeity ? 'ดู 3D & ประวัติ' : 'ดู 3D';
+    viewBtn.textContent = 'ดู 3D & ท่าทาง';
     viewBtn.addEventListener('click', () => openModalViewer(doll));
 
     const putBtn = document.createElement('button');
@@ -959,8 +1104,8 @@ function renderCatalogGrid(): void {
       $('#machineSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
 
-    actions.append(viewBtn, putBtn);
-    card.append(top, tagline, actions);
+    actions.append(voiceBtn, viewBtn, putBtn);
+    card.append(top, tagline, personality, voiceQuote, actions);
     grid.append(card);
   });
 }
@@ -1254,7 +1399,7 @@ function renderDeityCodex(): void {
 
   const avatar = document.createElement('div');
   avatar.className = 'deity-hero-avatar';
-  avatar.style.background = `linear-gradient(145deg, ${deity.palette.belly}, ${deity.palette.fur})`;
+  avatar.style.background = `linear-gradient(145deg, ${deity.palette.belly}, ${deity.palette.primary})`;
   avatar.textContent = deity.emoji;
 
   const info = document.createElement('div');
@@ -1479,15 +1624,122 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-$('#sound').addEventListener('click', () => {
-  soundEnabled = !soundEnabled;
+// Wire SFX mute & volume popover controls
+const sfxControl = $('[data-sfx-control]');
+const sfxVolToggleBtn = $<HTMLButtonElement>('#sfxVolToggle');
+const sfxVolPopover = $('#sfxVolPopover');
+const sfxVolumeInput = $<HTMLInputElement>('#sfxVolume');
+
+function setSfxPopoverOpen(open: boolean): void {
+  sfxVolPopover.classList.toggle('hidden', !open);
+  sfxVolToggleBtn.setAttribute('aria-expanded', String(open));
+}
+
+sfxVolToggleBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setBgmPopoverOpen(false);
+  const isOpen = !sfxVolPopover.classList.contains('hidden');
+  setSfxPopoverOpen(!isOpen);
+});
+
+sfxVolumeInput.addEventListener('input', (e) => {
+  const target = e.target as HTMLInputElement;
+  const pct = Number(target.value);
+  dollAudio.setVolume(pct / 100);
+  if (pct > 0 && !dollAudio.isEnabled()) {
+    dollAudio.setEnabled(true);
+  }
   updateSoundButton();
-  saveState();
+});
+
+document.addEventListener('click', (e) => {
+  if (
+    !sfxVolPopover.classList.contains('hidden') &&
+    e.target instanceof Node &&
+    !sfxControl.contains(e.target)
+  ) {
+    setSfxPopoverOpen(false);
+  }
+});
+
+$('#sound').addEventListener('click', () => {
+  const next = !dollAudio.isEnabled();
+  dollAudio.setEnabled(next);
+  updateSoundButton();
   playToneSequence([
     [660, 0, 0.12],
     [880, 0.1, 0.16],
   ]);
-  toast(soundEnabled ? 'เปิดเสียงเอฟเฟกต์แล้ว' : 'ปิดเสียงเอฟเฟกต์แล้ว');
+  toast(next ? 'เปิดเสียงตุ๊กตาและเอฟเฟกต์แล้ว' : 'ปิดเสียงตุ๊กตาและเอฟเฟกต์แล้ว');
+});
+
+// Wire Manual Claw Steering (Arcade D-pad + Keyboard Arrow / WASD + Space/Enter)
+function steerClawDirection(dir: 'left' | 'right' | 'up' | 'down'): void {
+  if (busy) return;
+  const step = 0.24;
+  const dx = dir === 'left' ? -step : dir === 'right' ? step : 0;
+  const dz = dir === 'up' ? -step : dir === 'down' ? step : 0;
+  const nearest = clawMachine.moveClawBy(dx, dz);
+  if (nearest) {
+    const rarityLabel = RARITY_META[nearest.rarity].label;
+    $('#aimBanner').textContent =
+      `บังคับขาคีบเล็ง: ${nearest.emoji} ${nearest.name} · โอกาสคีบ ${nearest.catchRate}% (${rarityLabel})`;
+    updateTargetOddsLabel(nearest);
+  }
+}
+
+let dpadHoldTimer: number | undefined;
+document.querySelectorAll<HTMLButtonElement>('[data-steer]').forEach((btn) => {
+  const dir = btn.dataset.steer as 'left' | 'right' | 'up' | 'down' | undefined;
+  if (!dir) return;
+  const stopHold = (): void => {
+    window.clearInterval(dpadHoldTimer);
+    dpadHoldTimer = undefined;
+  };
+  btn.addEventListener('pointerdown', () => {
+    steerClawDirection(dir);
+    stopHold();
+    dpadHoldTimer = window.setInterval(() => steerClawDirection(dir), 85);
+  });
+  btn.addEventListener('pointerup', stopHold);
+  btn.addEventListener('pointerleave', stopHold);
+  btn.addEventListener('pointercancel', stopHold);
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !sfxVolPopover.classList.contains('hidden')) {
+    setSfxPopoverOpen(false);
+    return;
+  }
+  const target = e.target as HTMLElement | null;
+  if (
+    target &&
+    (target.tagName === 'INPUT' ||
+      target.tagName === 'TEXTAREA' ||
+      target.tagName === 'SELECT' ||
+      target.isContentEditable)
+  ) {
+    return;
+  }
+  const anyDialogOpen = Boolean(document.querySelector('dialog[open]'));
+  if (anyDialogOpen || busy) return;
+
+  if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+    e.preventDefault();
+    steerClawDirection('left');
+  } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+    e.preventDefault();
+    steerClawDirection('right');
+  } else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+    e.preventDefault();
+    steerClawDirection('up');
+  } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+    e.preventDefault();
+    steerClawDirection('down');
+  } else if (e.key === ' ' && target === document.body) {
+    e.preventDefault();
+    void handleGrab();
+  }
 });
 
 document.querySelectorAll<HTMLButtonElement>('.category').forEach((btn) => {
@@ -1513,7 +1765,7 @@ $('#restock').addEventListener('click', () => handleRestock(null));
 $('#missRestock').addEventListener('click', () => handleRestock(null));
 $('#copyReadingBtn').addEventListener('click', () => void copyCurrentReading());
 
-// Inline 3D viewer controls
+// Inline 3D viewer controls + 5 Animations & Voice
 $('#inlineZoomIn').addEventListener('click', () => inlineInspector?.zoomBy(0.8));
 $('#inlineZoomOut').addEventListener('click', () => inlineInspector?.zoomBy(1.25));
 $('#inlineReset').addEventListener('click', () => inlineInspector?.resetView(true));
@@ -1526,7 +1778,41 @@ $('#openFullViewer').addEventListener('click', () => {
   if (currentReading) openModalViewer(getDollById(currentReading.dollId));
 });
 
-// Full-screen 3D viewer dialog controls
+document.querySelectorAll<HTMLButtonElement>('[data-inline-anim]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const state = btn.dataset.inlineAnim as DollAnimState | undefined;
+    if (!state || !currentReading) return;
+    const doll = getDollById(currentReading.dollId);
+    inlineInspector?.playAnimation(state, state === 'idle' ? 0 : 2.8);
+    dollAudio.playDollVoice(doll, animStateToVoiceEvent(state));
+    const em =
+      state === 'shy'
+        ? '😳'
+        : state === 'surprise' || state === 'grab'
+          ? '😮'
+          : state === 'happy'
+            ? '😍'
+            : '✨';
+    spawnFloatingEmoji(inlineEmojiOverlay, em, 50, 35);
+    document.querySelectorAll<HTMLButtonElement>('[data-inline-anim]').forEach((b) => {
+      b.classList.toggle('is-active', b === btn);
+    });
+  });
+});
+
+$('#inlineVoiceBtn').addEventListener('click', () => {
+  if (!currentReading) return;
+  const doll = getDollById(currentReading.dollId);
+  if (!dollAudio.isEnabled()) {
+    dollAudio.setEnabled(true);
+    updateSoundButton();
+  }
+  dollAudio.playDollVoice(doll, 'laugh');
+  inlineInspector?.playAnimation('happy', 2.2);
+  spawnFloatingEmoji(inlineEmojiOverlay, '🎵', 50, 32);
+});
+
+// Full-screen 3D viewer dialog controls + 5 Animations & Voice
 const viewerDialog = $<HTMLDialogElement>('#viewerDialog');
 $('#closeViewer').addEventListener('click', () => viewerDialog.close());
 viewerDialog.addEventListener('click', (e) => {
@@ -1545,6 +1831,38 @@ $('#modalPutInMachine').addEventListener('click', () => {
   viewerDialog.close();
   handleRestock(currentModalDoll.id);
   $('#machineSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+
+document.querySelectorAll<HTMLButtonElement>('[data-modal-anim]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const state = btn.dataset.modalAnim as DollAnimState | undefined;
+    if (!state || !currentModalDoll) return;
+    modalInspector?.playAnimation(state, state === 'idle' ? 0 : 2.8);
+    dollAudio.playDollVoice(currentModalDoll, animStateToVoiceEvent(state));
+    const em =
+      state === 'shy'
+        ? '😳'
+        : state === 'surprise' || state === 'grab'
+          ? '😮'
+          : state === 'happy'
+            ? '😍'
+            : '✨';
+    spawnFloatingEmoji(modalEmojiOverlay, em, 50, 34);
+    document.querySelectorAll<HTMLButtonElement>('[data-modal-anim]').forEach((b) => {
+      b.classList.toggle('is-active', b === btn);
+    });
+  });
+});
+
+$('#modalVoiceBtn').addEventListener('click', () => {
+  if (!currentModalDoll) return;
+  if (!dollAudio.isEnabled()) {
+    dollAudio.setEnabled(true);
+    updateSoundButton();
+  }
+  dollAudio.playDollVoice(currentModalDoll, 'laugh');
+  modalInspector?.playAnimation('happy', 2.2);
+  spawnFloatingEmoji(modalEmojiOverlay, '🎵', 50, 30);
 });
 
 // History dialog controls

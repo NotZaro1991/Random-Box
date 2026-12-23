@@ -88,24 +88,77 @@ export interface MissMessage {
   tip: string;
 }
 
-export type DollSeriesId = 'all' | 'deity' | 'classic' | 'forest' | 'fantasy' | 'sweet';
-export type DollRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'deity';
+export type DollSeriesId =
+  | 'all'
+  | 'cute-fantasy'
+  | 'magical-mythical'
+  | 'animal-friends'
+  | 'sweet-food'
+  | 'rare-legendary';
+
+export type DollRarity = 'common' | 'rare' | 'epic' | 'legendary' | 'mythical';
+
+export type DollAnimState = 'idle' | 'happy' | 'shy' | 'surprise' | 'grab';
+
+export type DollVoiceEvent =
+  | 'greet'
+  | 'happy'
+  | 'laugh'
+  | 'shy'
+  | 'surprise'
+  | 'grab'
+  | 'win'
+  | 'miss';
+
+export type DollVoiceTimbre =
+  | 'bunny'
+  | 'cat'
+  | 'bear'
+  | 'puppy'
+  | 'fox'
+  | 'angel'
+  | 'dragon'
+  | 'phoenix'
+  | 'wizard'
+  | 'mermaid'
+  | 'monster'
+  | 'griffin'
+  | 'fairy'
+  | 'tiger'
+  | 'penguin'
+  | 'elephant'
+  | 'koala'
+  | 'sweet'
+  | 'ghost'
+  | 'unicorn'
+  | 'whale'
+  | 'cosmic';
+
+export interface DollVoiceProfile {
+  timbre: DollVoiceTimbre;
+  basePitch: number;
+  energy: number;
+  catchphrase: string;
+}
 
 export interface DollRarityMeta {
   label: string;
+  en: string;
   desc: string;
   tone: string;
+  color: string;
+  glow: string;
 }
 
 export interface DollSeries {
   id: DollSeriesId;
   label: string;
+  en: string;
 }
 
 export interface DollPalette {
-  fur: string;
+  primary: string;
   secondary: string;
-  patchDark?: string;
   belly: string;
   innerEar: string;
   cheek: string;
@@ -113,6 +166,9 @@ export interface DollPalette {
   eye: string;
   accent: string;
   accent2: string;
+  crystal?: boolean;
+  metallic?: boolean;
+  emissive?: string;
 }
 
 export interface DollSpec {
@@ -122,19 +178,27 @@ export interface DollSpec {
   series: Exclude<DollSeriesId, 'all'>;
   emoji: string;
   tagline: string;
+  personality: string;
   luckyTrait: string;
   lore?: string;
   deityDomain?: string;
   auraColor?: string;
   rarity: DollRarity;
   catchRate: number;
-  species: string;
+  sizeScale: number;
+  archetype: string;
+  voice: DollVoiceProfile;
+  hoverEmojis: string[];
   palette: DollPalette;
-  ears: string;
-  face: string;
-  markings: string;
-  tail: string;
-  accessory: string;
+  glbUrl?: string;
+}
+
+export interface FloatingEmojiEvent {
+  emoji: string;
+  xPercent: number;
+  yPercent: number;
+  doll: DollSpec;
+  mood: DollAnimState | 'miss' | 'win';
 }
 
 export interface CabinetSkin {

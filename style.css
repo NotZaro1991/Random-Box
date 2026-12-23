@@ -3089,6 +3089,328 @@ dialog::backdrop {
   opacity: 1;
 }
 
+/* SFX VOLUME POPOVER CONTROL */
+.sfx-control {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 198, 236, 0.32);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.sfx-control .icon-button {
+  border: 0;
+  background: transparent;
+  border-radius: 10px 0 0 10px;
+}
+
+.sfx-control .bgm-vol-btn {
+  border-left: 1px solid rgba(255, 198, 236, 0.24);
+}
+
+/* FLOATING INTERACTIVE EMOJI OVERLAY */
+.emoji-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 6;
+}
+
+.floating-emoji {
+  position: absolute;
+  font-size: 28px;
+  line-height: 1;
+  user-select: none;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 4px 10px rgba(34, 10, 56, 0.55));
+  animation: emojiFloatUp 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes emojiFloatUp {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -10%) scale(0.45) rotate(-8deg);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -55%) scale(1.22) rotate(6deg);
+  }
+  70% {
+    opacity: 0.95;
+    transform: translate(calc(-50% + var(--drift, 8px)), -125%) scale(1.05) rotate(-4deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--drift, 12px)), -185%) scale(0.82) rotate(4deg);
+  }
+}
+
+/* COMPACT ARCADE D-PAD FOR MANUAL CLAW STEERING */
+.claw-dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 24px);
+  grid-template-rows: repeat(2, 24px);
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.dpad-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 7px;
+  border: 1.5px solid #a0559c;
+  border-bottom-width: 3px;
+  background: linear-gradient(180deg, #fff8fd, #f2d9f7);
+  color: #5b2272;
+  font-size: 10px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+  transition: transform 0.08s ease, background 0.12s ease;
+}
+
+.dpad-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #fffdf4, #ffe5a3);
+  border-color: #c98636;
+}
+
+.dpad-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.dpad-up {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.dpad-left {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.dpad-down {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.dpad-right {
+  grid-column: 3;
+  grid-row: 2;
+}
+
+/* 3D VIEWER ANIMATION + VOICE BAR */
+.inline-viewer-stage,
+.modal-viewer-wrap {
+  position: relative;
+}
+
+.anim-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.modal-anim-bar {
+  margin: 0 0 10px;
+}
+
+.anim-bar button {
+  border: 1px solid #dec9ec;
+  background: #faf4ff;
+  color: #4f266e;
+  border-radius: 9px;
+  padding: 5px 9px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+}
+
+.anim-bar button:hover {
+  background: #f0dffb;
+  border-color: #b780d9;
+  transform: translateY(-1px);
+}
+
+.anim-bar button.is-active {
+  background: linear-gradient(135deg, #9850d6, #d44d9e);
+  color: #fff;
+  border-color: #c84b9e;
+}
+
+.anim-bar .anim-voice-btn {
+  background: linear-gradient(135deg, #ffe99e, #ffbe5e);
+  color: #5a2a0b;
+  border-color: #d68d2e;
+}
+
+.anim-bar .anim-voice-btn:hover {
+  filter: brightness(1.05);
+  background: linear-gradient(135deg, #fff0b3, #ffc870);
+}
+
+/* UPGRADED 35-DOLL COLLECTION PROGRESS & 5 RARITY FRAMES */
+.catalog-progress-box {
+  min-width: 230px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.catalog-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.catalog-progress-pct {
+  font-size: 16px;
+  font-weight: 800;
+  color: #70f7ff;
+  text-shadow: 0 0 10px rgba(112, 247, 255, 0.7);
+}
+
+.catalog-progress-track {
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  border: 1px solid rgba(255, 210, 244, 0.25);
+}
+
+.catalog-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ff70c8, #ffd95e, #66f5ff);
+  transition: width 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 0 12px rgba(255, 212, 102, 0.65);
+}
+
+.collection-complete-banner {
+  margin-bottom: 14px;
+  padding: 11px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(255, 215, 92, 0.22), rgba(255, 112, 217, 0.24));
+  border: 1.5px solid rgba(255, 224, 112, 0.7);
+  color: #fff6c9;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: 0 0 18px rgba(255, 212, 86, 0.3);
+}
+
+/* 5 Rarity Tiers styling */
+.doll-odds-line.rarity-common {
+  color: #1f7a53;
+}
+
+.doll-odds-line.rarity-rare {
+  color: #0b6ea8;
+}
+
+.doll-odds-line.rarity-epic {
+  color: #8b2fc2;
+}
+
+.doll-odds-line.rarity-legendary {
+  color: #b56500;
+  text-shadow: 0 0 8px rgba(255, 206, 74, 0.45);
+}
+
+.doll-odds-line.rarity-mythical {
+  color: #c2188b;
+  text-shadow: 0 0 10px rgba(255, 112, 217, 0.55);
+}
+
+.doll-card.is-rare {
+  border-color: rgba(108, 226, 255, 0.85);
+  box-shadow: 0 0 12px rgba(108, 226, 255, 0.2);
+}
+
+.doll-card.is-epic {
+  border: 1.5px solid rgba(202, 126, 255, 0.9);
+  background: linear-gradient(160deg, #ffffff 0%, #f9f0ff 100%);
+  box-shadow: 0 0 15px rgba(196, 110, 255, 0.26);
+}
+
+.doll-card.is-legendary {
+  border: 2px solid #f5be41;
+  background: linear-gradient(150deg, #fffdf4 0%, #fff4db 60%, #fff8ec 100%);
+  box-shadow: 0 0 18px rgba(255, 208, 72, 0.36);
+}
+
+.doll-card.is-mythical {
+  border: 2px solid #ff70d9;
+  background: linear-gradient(145deg, #fff8fe 0%, #f7ebff 52%, #e8fbff 100%);
+  box-shadow:
+    0 0 18px rgba(255, 112, 217, 0.42),
+    0 0 28px rgba(112, 245, 255, 0.28);
+  animation: mythicalCardAura 3.4s ease-in-out infinite;
+}
+
+@keyframes mythicalCardAura {
+  0%, 100% {
+    border-color: #ff70d9;
+    box-shadow: 0 0 16px rgba(255, 112, 217, 0.45), 0 0 26px rgba(112, 245, 255, 0.22);
+  }
+  50% {
+    border-color: #66f0ff;
+    box-shadow: 0 0 22px rgba(102, 240, 255, 0.55), 0 0 32px rgba(255, 198, 72, 0.35);
+  }
+}
+
+.doll-count-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #f2e2fc;
+  color: #6f2d9e;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.doll-personality {
+  margin: 0;
+  font-size: 11.5px;
+  color: #6f4c8a;
+  line-height: 1.45;
+}
+
+.doll-voice-quote {
+  font-size: 11px;
+  font-weight: 700;
+  color: #8c3d8e;
+  background: #faf0fc;
+  border-radius: 8px;
+  padding: 4px 8px;
+}
+
+.doll-card-actions {
+  display: grid;
+  grid-template-columns: auto 1fr 1.15fr;
+  gap: 5px;
+}
+
+.doll-voice-mini {
+  padding: 8px 9px !important;
+  background: #fff5d6 !important;
+  border-color: #e6b44c !important;
+  color: #6b3b09 !important;
+}
+
+.doll-voice-mini:hover {
+  background: #ffe9a8 !important;
+}
+
 /* TABLET BREAKPOINT (681px–1040px) */
 @media (max-width: 1040px) {
   .topbar {

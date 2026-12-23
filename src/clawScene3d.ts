@@ -1,27 +1,50 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import cabinetBackdropUrl from './assets/images/claw_cabinet_backdrop_1797839900864.jpg';
-import { DEITY_DOLLS } from './deityData';
-import { DOLL_CATALOG } from './dollCatalog';
-import { createDoll3D, detectSoftwareGl, disposeObject3D } from './dolls3d';
-import type { CabinetSkin, DollSpec, GrabOutcome, GrabPhase } from './types';
+import { DOLL_CATALOG, MYTHICAL_DOLLS } from './dollCatalog';
+import {
+  createDoll3D,
+  detectSoftwareGl,
+  disposeObject3D,
+  getDollRig,
+  setDollRigState,
+  updateDollRig,
+  type DollRig,
+} from './dolls3d';
+import type {
+  CabinetSkin,
+  DollAnimState,
+  DollSpec,
+  FloatingEmojiEvent,
+  GrabOutcome,
+  GrabPhase,
+} from './types';
 
 interface DollSlot {
   x: number;
   y: number;
   z: number;
   yaw: number;
+  tiltX: number;
+  tiltZ: number;
 }
 
 interface PlacedDoll {
   spec: DollSpec;
   group: THREE.Group;
+  rig: DollRig | null;
   shadow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   hitMesh: THREE.Mesh;
   slot: DollSlot;
   basePos: THREE.Vector3;
+  baseScale: number;
   baseYaw: number;
   phase: number;
+  nudgeX: number;
+  nudgeZ: number;
+  nudgeVelX: number;
+  nudgeVelZ: number;
+  lastHoverAt: number;
 }
 
 interface ClawAssembly {
@@ -66,11 +89,18 @@ interface GrabAnimState {
   retStartZ: number;
   slipMidY: number;
   slipDropHeight: number;
+  slipBounced: boolean;
+  pendulumAngle: number;
+  pendulumVel: number;
+  prevGantryX: number;
   carriedClone: THREE.Group | null;
+  carriedRig: DollRig | null;
 }
 
 export interface ClawMachineOptions {
-  onSelectDoll?: (spec: DollSpec, index: number) => void;
+  onSelectDoll?: (spec: DollSpec, index: number, emojiEvent?: FloatingEmojiEvent) => void;
+  onHoverDoll?: (spec: DollSpec, emojiEvent: FloatingEmojiEvent) => void;
+  onEmojiEvent?: (emojiEvent: FloatingEmojiEvent) => void;
 }
 
 export interface PlayGrabOptions {
@@ -83,20 +113,34 @@ const FLOOR_Y = 0;
 const RAIL_Y = 4.35;
 const CLAW_HOME_Y = 3.55;
 const CHUTE_POS = new THREE.Vector3(-2.35, 0, 0.95);
+const BASE_DOLL_SCALE = 0.6;
 
+/**
+ * 14 organic multi-depth pile slots:
+ * - Back display riser (6 slots, staggered depths & gentle tilts)
+ * - Mid plush mound (4 slots, nestled naturally)
+ * - Front showcase cluster (2 slots, clear of chute)
+ * - Soft stacked upper plush spots (2 gently perched slots)
+ */
 const DOLL_SLOTS: DollSlot[] = [
-  { x: -2.25, y: 0.42, z: -1.15, yaw: 0.25 },
-  { x: -1.35, y: 0.42, z: -1.25, yaw: -0.18 },
-  { x: -0.45, y: 0.42, z: -1.18, yaw: 0.14 },
-  { x: 0.45, y: 0.42, z: -1.22, yaw: -0.2 },
-  { x: 1.35, y: 0.42, z: -1.15, yaw: 0.16 },
-  { x: 2.25, y: 0.42, z: -1.2, yaw: -0.28 },
-  { x: -1.15, y: 0, z: 0.15, yaw: 0.22 },
-  { x: -0.15, y: 0, z: 0.22, yaw: -0.12 },
-  { x: 0.85, y: 0, z: 0.18, yaw: 0.15 },
-  { x: 1.85, y: 0, z: 0.24, yaw: -0.22 },
-  { x: 0.35, y: 0, z: 1.18, yaw: -0.08 },
-  { x: 1.55, y: 0, z: 1.15, yaw: -0.18 },
+  // Back elevated shelf (y = 0.42)
+  { x: -2.35, y: 0.42, z: -1.26, yaw: 0.28, tiltX: 0.04, tiltZ: -0.05 },
+  { x: -1.42, y: 0.42, z: -1.12, yaw: -0.16, tiltX: -0.03, tiltZ: 0.04 },
+  { x: -0.48, y: 0.42, z: -1.28, yaw: 0.14, tiltX: 0.03, tiltZ: -0.03 },
+  { x: 0.48, y: 0.42, z: -1.2, yaw: -0.12, tiltX: 0.02, tiltZ: 0.03 },
+  { x: 1.44, y: 0.42, z: -1.14, yaw: 0.22, tiltX: -0.02, tiltZ: -0.04 },
+  { x: 2.34, y: 0.42, z: -1.26, yaw: -0.32, tiltX: 0.04, tiltZ: 0.06 },
+  // Mid organic mound (y = 0 to 0.16)
+  { x: -1.18, y: 0.0, z: -0.02, yaw: 0.26, tiltX: -0.04, tiltZ: 0.05 },
+  { x: -0.18, y: 0.12, z: -0.08, yaw: -0.1, tiltX: 0.05, tiltZ: -0.04 },
+  { x: 0.86, y: 0.08, z: 0.04, yaw: 0.18, tiltX: -0.03, tiltZ: 0.04 },
+  { x: 1.94, y: 0.0, z: -0.04, yaw: -0.26, tiltX: 0.03, tiltZ: -0.06 },
+  // Front showcase (clear of chute on left)
+  { x: -0.34, y: 0.0, z: 1.06, yaw: 0.16, tiltX: -0.04, tiltZ: 0.03 },
+  { x: 0.72, y: 0.0, z: 1.16, yaw: -0.14, tiltX: 0.03, tiltZ: -0.04 },
+  { x: 1.76, y: 0.0, z: 1.04, yaw: -0.24, tiltX: -0.03, tiltZ: 0.05 },
+  // Gently perched plush mound highlight spot
+  { x: 0.34, y: 0.28, z: 0.56, yaw: 0.06, tiltX: 0.06, tiltZ: -0.05 },
 ];
 
 function createCheckerFloorTexture(
@@ -149,7 +193,6 @@ function createBackWallFallbackTexture(maxAniso: number): THREE.CanvasTexture {
     ctx.lineWidth = 4;
     ctx.strokeRect(14, 14, 484, 356);
   }
-
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAniso;
@@ -170,7 +213,6 @@ function createSideWallTexture(maxAniso: number): THREE.CanvasTexture {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 512, 512);
 
-    // Subtle arcade glass sheen stripes & rose-gold trim lines
     ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
     ctx.fillRect(42, 0, 28, 512);
     ctx.fillRect(442, 0, 22, 512);
@@ -179,7 +221,6 @@ function createSideWallTexture(maxAniso: number): THREE.CanvasTexture {
     ctx.lineWidth = 3;
     ctx.strokeRect(20, 20, 472, 472);
 
-    // Soft starlight glints matching the back artwork
     ctx.fillStyle = 'rgba(255, 248, 226, 0.68)';
     const glints: Array<[number, number, number]> = [
       [110, 96, 8],
@@ -198,7 +239,6 @@ function createSideWallTexture(maxAniso: number): THREE.CanvasTexture {
       ctx.fill();
     });
   }
-
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAniso;
@@ -213,9 +253,9 @@ function createContactShadowTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d');
   if (ctx) {
     const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 60);
-    grad.addColorStop(0, 'rgba(84, 46, 114, 0.38)');
-    grad.addColorStop(0.6, 'rgba(84, 46, 114, 0.15)');
-    grad.addColorStop(1, 'rgba(84, 46, 114, 0)');
+    grad.addColorStop(0, 'rgba(64, 34, 92, 0.44)');
+    grad.addColorStop(0.6, 'rgba(64, 34, 92, 0.16)');
+    grad.addColorStop(1, 'rgba(64, 34, 92, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
   }
@@ -313,13 +353,17 @@ function buildClawAssembly(): ClawAssembly {
 
 export class ClawMachine3D {
   private container: HTMLElement;
-  private onSelectDoll?: (spec: DollSpec, index: number) => void;
+  private onSelectDoll?: (spec: DollSpec, index: number, emojiEvent?: FloatingEmojiEvent) => void;
+  private onHoverDoll?: (spec: DollSpec, emojiEvent: FloatingEmojiEvent) => void;
+  private onEmojiEvent?: (emojiEvent: FloatingEmojiEvent) => void;
   private isSoftwareGl: boolean;
   private disposed = false;
   private frameId = 0;
   private dolls: PlacedDoll[] = [];
   private selectedIndex = -1;
+  private hoveredIndex = -1;
   private busy = false;
+  private manualClawActive = false;
   private animState: GrabAnimState | null = null;
   private sparkles: SparkleParticle[] = [];
   private clock = new THREE.Clock();
@@ -349,15 +393,24 @@ export class ClawMachine3D {
 
   private _raycaster = new THREE.Raycaster();
   private _pointer = new THREE.Vector2();
+  private _projVec = new THREE.Vector3();
+  private _lastHoverCheckAt = 0;
   private _onResize!: () => void;
   private _resizeObserver!: ResizeObserver;
   private _onClick!: (event: MouseEvent) => void;
+  private _onPointerMove!: (event: PointerEvent) => void;
+  private _onPointerLeave!: () => void;
   private _onContextLost!: (e: Event) => void;
   private _onContextRestored!: () => void;
 
-  constructor(container: HTMLElement, { onSelectDoll }: ClawMachineOptions = {}) {
+  constructor(
+    container: HTMLElement,
+    { onSelectDoll, onHoverDoll, onEmojiEvent }: ClawMachineOptions = {}
+  ) {
     this.container = container;
     this.onSelectDoll = onSelectDoll;
+    this.onHoverDoll = onHoverDoll;
+    this.onEmojiEvent = onEmojiEvent;
     this.isSoftwareGl = detectSoftwareGl();
 
     this._initScene();
@@ -373,11 +426,11 @@ export class ClawMachine3D {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#2a153a');
-    this.scene.fog = new THREE.Fog('#e9c9e8', 12.5, 22);
+    this.scene.fog = new THREE.Fog('#e9c9e8', 13, 23);
 
     this.camera = new THREE.PerspectiveCamera(36, w / h, 0.1, 40);
-    this.camera.position.set(0, 2.75, 7.65);
-    this.camera.lookAt(0, 1.48, -0.15);
+    this.camera.position.set(0, 2.82, 7.75);
+    this.camera.lookAt(0, 1.46, -0.15);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl,
@@ -388,7 +441,7 @@ export class ClawMachine3D {
     this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -403,10 +456,10 @@ export class ClawMachine3D {
     this.scene.environment = this.envRT.texture;
     pmrem.dispose();
 
-    const hemi = new THREE.HemisphereLight(0xfbeeff, 0xffdfc8, 0.98);
+    const hemi = new THREE.HemisphereLight(0xfbeeff, 0xffdfc8, 1.02);
     this.scene.add(hemi);
 
-    const key = new THREE.DirectionalLight(0xfff4e4, 1.38);
+    const key = new THREE.DirectionalLight(0xfff4e4, 1.42);
     key.position.set(3.2, 6.8, 4.8);
     if (!this.isSoftwareGl) {
       key.castShadow = true;
@@ -422,12 +475,11 @@ export class ClawMachine3D {
     }
     this.scene.add(key);
 
-    const rim = new THREE.DirectionalLight(0xffb5dd, 0.72);
+    const rim = new THREE.DirectionalLight(0xffb5dd, 0.78);
     rim.position.set(-4.2, 3.8, -3.5);
     this.scene.add(rim);
 
-    // Subtle warm lantern ambiance near the upper back panel
-    this.lanternLight = new THREE.PointLight(0xffd7ab, 0.9, 8.8, 2);
+    this.lanternLight = new THREE.PointLight(0xffd7ab, 0.95, 9.0, 2);
     this.lanternLight.position.set(0, 3.6, -1.3);
     this.scene.add(this.lanternLight);
   }
@@ -451,22 +503,34 @@ export class ClawMachine3D {
       roughness: 0.68,
       metalness: 0.04,
     });
-    const shelf = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.42, 1.55), this.shelfMat);
-    shelf.position.set(0, 0.21, -1.25);
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.42, 1.62), this.shelfMat);
+    shelf.position.set(0, 0.21, -1.26);
     shelf.receiveShadow = true;
     this.scene.add(shelf);
 
-    // Rose-gold stage molding along the riser front edge
+    // Soft velvet cushion mound in the middle so dolls nestle organically
+    const mound = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.1, 1.55, 0.24, 24),
+      new THREE.MeshStandardMaterial({
+        color: 0xf4dcf8,
+        roughness: 0.85,
+        metalness: 0.02,
+      })
+    );
+    mound.position.set(0.32, 0.1, 0.24);
+    mound.receiveShadow = true;
+    this.scene.add(mound);
+
     this.trimMat = new THREE.MeshStandardMaterial({
       color: 0xecc48b,
       roughness: 0.3,
       metalness: 0.72,
     });
     const shelfTrim = new THREE.Mesh(new THREE.BoxGeometry(6.42, 0.06, 0.06), this.trimMat);
-    shelfTrim.position.set(0, 0.4, -0.47);
+    shelfTrim.position.set(0, 0.4, -0.45);
     this.scene.add(shelfTrim);
 
-    // Bespoke professional Japanese arcade interior back-panel artwork
+    // Back panel artwork
     this.fallbackBackTex = createBackWallFallbackTexture(maxAniso);
     const backWallMat = new THREE.MeshStandardMaterial({
       map: this.fallbackBackTex,
@@ -500,11 +564,11 @@ export class ClawMachine3D {
       },
       undefined,
       () => {
-        // Keep clean procedural fallback texture if artwork fails to load
+        // Fallback procedural texture remains active
       }
     );
 
-    // Coordinated twilight-sakura side walls
+    // Side walls
     this.sideWallTex = createSideWallTexture(maxAniso);
     const sideMat = new THREE.MeshStandardMaterial({
       map: this.sideWallTex,
@@ -518,7 +582,7 @@ export class ClawMachine3D {
       this.scene.add(sideWall);
     });
 
-    // Illuminated vertical corner LED light pillars + overhead arcade light bar
+    // Corner LED pillars & top light bar
     this.ledPrimaryMat = new THREE.MeshBasicMaterial({ color: 0xffd7ee });
     this.ledSecondaryMat = new THREE.MeshBasicMaterial({ color: 0xffe9b5 });
     const pillarGeo = new THREE.CylinderGeometry(0.052, 0.052, 4.85, 12);
@@ -535,6 +599,21 @@ export class ClawMachine3D {
     const topLightBar = new THREE.Mesh(new THREE.BoxGeometry(6.3, 0.08, 0.14), this.ledSecondaryMat);
     topLightBar.position.set(0, 4.78, -1.92);
     this.scene.add(topLightBar);
+
+    // Subtle specular cabinet front glass reflection streaks
+    const sheenMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.06,
+      depthWrite: false,
+    });
+    const sheenLeft = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 5.6), sheenMat);
+    sheenLeft.position.set(-2.45, 2.4, 2.28);
+    sheenLeft.rotation.z = -0.18;
+    const sheenRight = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 5.6), sheenMat);
+    sheenRight.position.set(2.55, 2.4, 2.28);
+    sheenRight.rotation.z = -0.18;
+    this.scene.add(sheenLeft, sheenRight);
 
     // Prize chute enclosure
     const chuteGroup = new THREE.Group();
@@ -598,7 +677,7 @@ export class ClawMachine3D {
         color: 0xffc845,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.92,
+        opacity: 0.94,
       })
     );
     this.targetRing.rotation.x = -Math.PI / 2;
@@ -617,7 +696,7 @@ export class ClawMachine3D {
     const starGeo = new THREE.OctahedronGeometry(0.09, 0);
     this.sparkleGroup = new THREE.Group();
     this.scene.add(this.sparkleGroup);
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 24; i++) {
       const m = new THREE.Mesh(starGeo, this.starMat);
       m.visible = false;
       this.sparkleGroup.add(m);
@@ -641,6 +720,47 @@ export class ClawMachine3D {
     this.claw.prongs.forEach((p) => {
       p.rotation.z = angle;
     });
+  }
+
+  private _projectWorldToPercent(worldPos: THREE.Vector3): { xPercent: number; yPercent: number } {
+    this._projVec.copy(worldPos).project(this.camera);
+    const xPercent = THREE.MathUtils.clamp((this._projVec.x * 0.5 + 0.5) * 100, 8, 92);
+    const yPercent = THREE.MathUtils.clamp((-this._projVec.y * 0.5 + 0.5) * 100, 10, 86);
+    return { xPercent, yPercent };
+  }
+
+  private _emitEmoji(
+    entry: PlacedDoll,
+    mood: DollAnimState | 'miss' | 'win',
+    customEmoji?: string,
+    worldOverride?: THREE.Vector3
+  ): FloatingEmojiEvent {
+    const emojis = entry.spec.hoverEmojis.length ? entry.spec.hoverEmojis : ['✨', '❤️'];
+    let emoji = customEmoji;
+    if (!emoji) {
+      if (mood === 'win') emoji = '💖';
+      else if (mood === 'miss') emoji = '😢';
+      else if (mood === 'shy') emoji = '😳';
+      else if (mood === 'surprise' || mood === 'grab') emoji = '😮';
+      else emoji = emojis[Math.floor(Math.random() * emojis.length)];
+    }
+    const worldPos =
+      worldOverride ||
+      new THREE.Vector3(
+        entry.group.position.x,
+        entry.group.position.y + 1.15 * entry.spec.sizeScale,
+        entry.group.position.z
+      );
+    const { xPercent, yPercent } = this._projectWorldToPercent(worldPos);
+    const ev: FloatingEmojiEvent = {
+      emoji,
+      xPercent,
+      yPercent,
+      doll: entry.spec,
+      mood,
+    };
+    if (this.onEmojiEvent) this.onEmojiEvent(ev);
+    return ev;
   }
 
   public applySkin(skin: CabinetSkin): void {
@@ -671,6 +791,8 @@ export class ClawMachine3D {
     });
     this.dolls = [];
     this.selectedIndex = -1;
+    this.hoveredIndex = -1;
+    this.manualClawActive = false;
     this.targetRing.visible = false;
 
     const chosen: DollSpec[] = [];
@@ -679,28 +801,55 @@ export class ClawMachine3D {
       if (pinned) chosen.push(pinned);
     }
 
-    // Ensure at least 1 Deity doll (5% chance) is featured in the cabinet
-    if (!chosen.some((d) => d.rarity === 'deity') && DEITY_DOLLS.length > 0) {
-      const randomDeity = DEITY_DOLLS[Math.floor(Math.random() * DEITY_DOLLS.length)];
-      chosen.push(randomDeity);
+    // Always feature at least 1 Mythical (5%) doll
+    if (!chosen.some((d) => d.rarity === 'mythical') && MYTHICAL_DOLLS.length > 0) {
+      chosen.push(MYTHICAL_DOLLS[Math.floor(Math.random() * MYTHICAL_DOLLS.length)]);
     }
 
-    const regularPool = DOLL_CATALOG.filter((d) => d.rarity !== 'deity').sort(
-      () => Math.random() - 0.5
-    );
-    for (const d of regularPool) {
+    // Feature at least 1 Legendary doll
+    const legendPool = DOLL_CATALOG.filter((d) => d.rarity === 'legendary');
+    if (!chosen.some((d) => d.rarity === 'legendary') && legendPool.length > 0) {
+      chosen.push(legendPool[Math.floor(Math.random() * legendPool.length)]);
+    }
+
+    // Guarantee at least 1 representative from each of the 5 collections
+    const seriesKeys: Array<DollSpec['series']> = [
+      'cute-fantasy',
+      'magical-mythical',
+      'animal-friends',
+      'sweet-food',
+      'rare-legendary',
+    ];
+    for (const sKey of seriesKeys) {
       if (chosen.length >= DOLL_SLOTS.length) break;
-      if (!chosen.some((x) => x.id === d.id)) chosen.push(d);
+      if (!chosen.some((d) => d.series === sKey)) {
+        const pool = DOLL_CATALOG.filter(
+          (d) => d.series === sKey && !chosen.some((x) => x.id === d.id)
+        );
+        if (pool.length) {
+          chosen.push(pool[Math.floor(Math.random() * pool.length)]);
+        }
+      }
     }
 
-    // Place deity prominently on the center-back riser (slot 2 or 3) unless pinned
-    const deityIdx = chosen.findIndex((d) => d.rarity === 'deity');
-    if (deityIdx >= 0 && deityIdx !== 3 && chosen.length > 3) {
+    // Fill remaining slots with randomized diverse dolls
+    const restPool = DOLL_CATALOG.filter(
+      (d) => d.rarity !== 'mythical' && !chosen.some((x) => x.id === d.id)
+    ).sort(() => Math.random() - 0.5);
+    for (const d of restPool) {
+      if (chosen.length >= DOLL_SLOTS.length) break;
+      chosen.push(d);
+    }
+
+    // Showcase Mythical on center-back shelf (slot 3)
+    const mythIdx = chosen.findIndex((d) => d.rarity === 'mythical');
+    if (mythIdx >= 0 && mythIdx !== 3 && chosen.length > 3) {
       const tmp = chosen[3];
-      chosen[3] = chosen[deityIdx];
-      chosen[deityIdx] = tmp;
+      chosen[3] = chosen[mythIdx];
+      chosen[mythIdx] = tmp;
     }
 
+    // Showcase pinned doll front-center (slot 13 perched highlight or slot 7)
     if (pinnedDollId && chosen.length > 7) {
       const pinIdx = chosen.findIndex((d) => d.id === pinnedDollId);
       if (pinIdx >= 0 && pinIdx !== 7) {
@@ -710,24 +859,26 @@ export class ClawMachine3D {
       }
     }
 
-    const scale = 0.62;
     chosen.forEach((spec, idx) => {
       const slot = DOLL_SLOTS[idx];
+      const baseScale = BASE_DOLL_SCALE * spec.sizeScale;
       const dollGroup = createDoll3D(spec);
-      dollGroup.scale.setScalar(scale);
+      const rig = getDollRig(dollGroup);
+      dollGroup.scale.setScalar(baseScale);
       dollGroup.position.set(slot.x, slot.y, slot.z);
-      dollGroup.rotation.y = slot.yaw;
+      dollGroup.rotation.set(slot.tiltX, slot.yaw, slot.tiltZ);
 
       const hitMesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.68, 0.68, 1.7, 10),
+        new THREE.CylinderGeometry(0.68, 0.68, 1.75, 10),
         new THREE.MeshBasicMaterial({ visible: false })
       );
-      hitMesh.position.set(0, 0.85, 0);
+      hitMesh.position.set(0, 0.88, 0);
       hitMesh.userData.dollSlotIndex = idx;
       dollGroup.add(hitMesh);
 
+      const shadowSize = 1.15 * spec.sizeScale;
       const shadow = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.15, 1.15),
+        new THREE.PlaneGeometry(shadowSize, shadowSize),
         new THREE.MeshBasicMaterial({
           map: this.shadowTex,
           transparent: true,
@@ -743,12 +894,19 @@ export class ClawMachine3D {
       this.dolls.push({
         spec,
         group: dollGroup,
+        rig,
         shadow,
         hitMesh,
         slot,
         basePos: new THREE.Vector3(slot.x, slot.y, slot.z),
+        baseScale,
         baseYaw: slot.yaw,
-        phase: idx * 0.7,
+        phase: idx * 0.65,
+        nudgeX: 0,
+        nudgeZ: 0,
+        nudgeVelX: 0,
+        nudgeVelZ: 0,
+        lastHoverAt: 0,
       });
     });
 
@@ -758,19 +916,69 @@ export class ClawMachine3D {
     }
   }
 
+  /**
+   * Smooth manual claw steering (keyboard WASD/Arrows or arcade D-pad).
+   * Moves the gantry & highlights the closest doll underneath the claw.
+   */
+  public moveClawBy(dx: number, dz: number): DollSpec | null {
+    if (this.busy || this.disposed || !this.dolls.length) return null;
+    this.manualClawActive = true;
+    const nextX = THREE.MathUtils.clamp(this.claw.gantry.position.x + dx, -2.55, 2.55);
+    const nextZ = THREE.MathUtils.clamp(this.claw.gantry.position.z + dz, -1.35, 1.25);
+    this.claw.gantry.position.x = nextX;
+    this.claw.gantry.position.z = nextZ;
+    this.crossBeam.position.x = nextX;
+
+    // Highlight nearest doll under the claw
+    const nearestIdx = this.getClosestSlotToClaw();
+    if (nearestIdx >= 0) {
+      this.selectedIndex = nearestIdx;
+      const entry = this.dolls[nearestIdx];
+      this.targetRing.position.set(entry.slot.x, entry.slot.y + 0.025, entry.slot.z);
+      this.targetRing.visible = true;
+      return entry.spec;
+    }
+    return null;
+  }
+
+  public getClosestSlotToClaw(): number {
+    if (!this.dolls.length) return -1;
+    const cx = this.claw.gantry.position.x;
+    const cz = this.claw.gantry.position.z;
+    let bestIdx = 0;
+    let bestDistSq = Infinity;
+    for (let i = 0; i < this.dolls.length; i++) {
+      const d = this.dolls[i];
+      const dx = d.slot.x - cx;
+      const dz = d.slot.z - cz;
+      const distSq = dx * dx + dz * dz;
+      if (distSq < bestDistSq) {
+        bestDistSq = distSq;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  }
+
   public selectDollSlot(index: number, silent = false): void {
     if (this.busy || index < 0 || index >= this.dolls.length) return;
     this.selectedIndex = index;
     const entry = this.dolls[index];
     this.targetRing.position.set(entry.slot.x, entry.slot.y + 0.025, entry.slot.z);
     this.targetRing.visible = true;
+
+    const mood: DollAnimState = Math.random() < 0.68 ? 'happy' : 'shy';
+    setDollRigState(entry.rig, mood, 1.85);
+    const ev = !silent ? this._emitEmoji(entry, mood) : undefined;
+
     if (!silent && this.onSelectDoll) {
-      this.onSelectDoll(entry.spec, index);
+      this.onSelectDoll(entry.spec, index, ev);
     }
   }
 
   public clearSelection(): void {
     this.selectedIndex = -1;
+    this.manualClawActive = false;
     this.targetRing.visible = false;
   }
 
@@ -790,6 +998,9 @@ export class ClawMachine3D {
     if (this.selectedIndex >= 0 && this.selectedIndex < this.dolls.length) {
       return this.selectedIndex;
     }
+    if (this.manualClawActive) {
+      return this.getClosestSlotToClaw();
+    }
     return Math.floor(Math.random() * this.dolls.length);
   }
 
@@ -805,12 +1016,28 @@ export class ClawMachine3D {
       sp.mesh.position.copy(origin);
       sp.mesh.visible = true;
       sp.vel.set(
-        (Math.random() - 0.5) * 3.2,
-        1.5 + Math.random() * 2.4,
-        (Math.random() - 0.5) * 2.4
+        (Math.random() - 0.5) * 3.4,
+        1.6 + Math.random() * 2.5,
+        (Math.random() - 0.5) * 2.5
       );
       sp.life = 1.0;
     });
+  }
+
+  private _nudgeNeighbors(originEntry: PlacedDoll, strength = 1.0): void {
+    for (let i = 0; i < this.dolls.length; i++) {
+      const other = this.dolls[i];
+      if (other === originEntry) continue;
+      const dx = other.basePos.x - originEntry.basePos.x;
+      const dz = other.basePos.z - originEntry.basePos.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 0.05 && dist < 1.55) {
+        const falloff = (1 - dist / 1.55) * strength;
+        other.nudgeVelX += (dx / dist) * falloff * 1.45;
+        other.nudgeVelZ += (dz / dist) * falloff * 1.45;
+        setDollRigState(other.rig, 'surprise', 1.25);
+      }
+    }
   }
 
   public trigger3dBurst(colorHex: number, mode: 'claw' | 'chute' = 'claw'): void {
@@ -856,13 +1083,18 @@ export class ClawMachine3D {
         retStartZ: 0,
         slipMidY: 0,
         slipDropHeight: 0,
+        slipBounced: false,
+        pendulumAngle: 0,
+        pendulumVel: 0,
+        prevGantryX: this.claw.gantry.position.x,
         carriedClone: null,
+        carriedRig: null,
       };
       if (onPhase) onPhase('move', entry.spec);
     });
   }
 
-  private _stepGrabAnimation(dt: number): void {
+  private _stepGrabAnimation(dt: number, elapsed: number): void {
     const a = this.animState;
     if (!a) return;
     a.t += dt;
@@ -875,21 +1107,29 @@ export class ClawMachine3D {
     const easeInOut = (u: number): number =>
       u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
 
+    if (a.carriedRig) {
+      updateDollRig(a.carriedRig, dt, elapsed);
+    }
+
     if (a.phase === 'move') {
-      const dur = 0.72;
+      const dist = Math.hypot(targetX - a.startX, targetZ - a.startZ);
+      const dur = Math.max(0.28, Math.min(0.76, 0.24 + dist * 0.16));
       const u = Math.min(1, a.t / dur);
       const e = easeInOut(u);
       this.claw.gantry.position.x = THREE.MathUtils.lerp(a.startX, targetX, e);
       this.claw.gantry.position.z = THREE.MathUtils.lerp(a.startZ, targetZ, e);
       this.crossBeam.position.x = this.claw.gantry.position.x;
-      this._setProngsOpen(THREE.MathUtils.lerp(0.45, 0.95, e));
+      this._setProngsOpen(THREE.MathUtils.lerp(0.45, 0.96, e));
       if (u >= 1) {
         a.phase = 'descend';
         a.t = 0;
+        // Doll notices claw descending above it!
+        setDollRigState(entry.rig, 'surprise', 1.4);
+        this._emitEmoji(entry, 'surprise', '😮');
         if (a.onPhase) a.onPhase('descend', entry.spec);
       }
     } else if (a.phase === 'descend') {
-      const dur = 0.65;
+      const dur = 0.64;
       const u = Math.min(1, a.t / dur);
       const e = easeInOut(u);
       this.claw.head.position.y = THREE.MathUtils.lerp(homeHeadY, grabHeadY, e);
@@ -897,24 +1137,32 @@ export class ClawMachine3D {
       if (u >= 1) {
         a.phase = 'grip';
         a.t = 0;
+        setDollRigState(entry.rig, 'grab', 3.5);
         if (a.onPhase) a.onPhase('grip', entry.spec);
       }
     } else if (a.phase === 'grip') {
-      const dur = 0.34;
+      const dur = 0.36;
       const u = Math.min(1, a.t / dur);
       const e = easeInOut(u);
-      this._setProngsOpen(THREE.MathUtils.lerp(0.95, 0.08, e));
-      const squish = 1 - Math.sin(u * Math.PI) * 0.08;
-      entry.group.scale.set(0.62 * (2 - squish), 0.62 * squish, 0.62 * (2 - squish));
+      this._setProngsOpen(THREE.MathUtils.lerp(0.96, 0.08, e));
+      const squish = 1 - Math.sin(u * Math.PI) * 0.1;
+      const s = entry.baseScale;
+      entry.group.scale.set(s * (2 - squish), s * squish, s * (2 - squish));
       if (u >= 1) {
-        entry.group.scale.setScalar(0.62);
+        entry.group.scale.setScalar(entry.baseScale);
         entry.group.visible = false;
         entry.shadow.visible = false;
         const carried = createDoll3D(entry.spec);
-        carried.scale.setScalar(0.62);
+        carried.scale.setScalar(entry.baseScale);
         carried.rotation.y = entry.baseYaw;
+        const carriedRig = getDollRig(carried);
+        setDollRigState(carriedRig, 'grab', 5.0);
         this.claw.carryAnchor.add(carried);
         a.carriedClone = carried;
+        a.carriedRig = carriedRig;
+        a.prevGantryX = this.claw.gantry.position.x;
+        a.pendulumAngle = 0;
+        a.pendulumVel = (Math.random() - 0.5) * 1.4;
         a.phase = a.willCatch ? 'lift-win' : 'lift-slip';
         a.t = 0;
         if (a.onPhase) a.onPhase('lift', entry.spec);
@@ -925,48 +1173,72 @@ export class ClawMachine3D {
       const e = easeInOut(u);
       this.claw.head.position.y = THREE.MathUtils.lerp(grabHeadY, homeHeadY, e);
       this._updateClawCable();
+
+      // Damped pendulum sway
+      const springAccel = -18 * a.pendulumAngle - 2.6 * a.pendulumVel;
+      a.pendulumVel += springAccel * dt;
+      a.pendulumAngle += a.pendulumVel * dt;
       if (a.carriedClone) {
-        a.carriedClone.rotation.z = Math.sin(a.t * 9) * 0.12;
+        a.carriedClone.rotation.z = a.pendulumAngle;
       }
+
       if (u >= 1) {
         a.phase = 'carry';
         a.t = 0;
         a.carryStartX = this.claw.gantry.position.x;
         a.carryStartZ = this.claw.gantry.position.z;
+        a.prevGantryX = this.claw.gantry.position.x;
         if (a.onPhase) a.onPhase('carry', entry.spec);
       }
     } else if (a.phase === 'carry') {
-      const dur = 0.75;
+      const dur = 0.76;
       const u = Math.min(1, a.t / dur);
       const e = easeInOut(u);
-      this.claw.gantry.position.x = THREE.MathUtils.lerp(a.carryStartX, CHUTE_POS.x, e);
-      this.claw.gantry.position.z = THREE.MathUtils.lerp(a.carryStartZ, CHUTE_POS.z, e);
-      this.crossBeam.position.x = this.claw.gantry.position.x;
+      const nextX = THREE.MathUtils.lerp(a.carryStartX, CHUTE_POS.x, e);
+      const nextZ = THREE.MathUtils.lerp(a.carryStartZ, CHUTE_POS.z, e);
+      const gantryVelX = (nextX - a.prevGantryX) / Math.max(0.008, dt);
+      a.prevGantryX = nextX;
+
+      this.claw.gantry.position.x = nextX;
+      this.claw.gantry.position.z = nextZ;
+      this.crossBeam.position.x = nextX;
+
+      // Gravity pendulum reaction to horizontal acceleration
+      const targetAngle = THREE.MathUtils.clamp(-gantryVelX * 0.055, -0.35, 0.35);
+      const springAccel = -22 * (a.pendulumAngle - targetAngle) - 3.2 * a.pendulumVel;
+      a.pendulumVel += springAccel * dt;
+      a.pendulumAngle += a.pendulumVel * dt;
       if (a.carriedClone) {
-        a.carriedClone.rotation.z = Math.sin(a.t * 10) * 0.14;
+        a.carriedClone.rotation.z = a.pendulumAngle;
       }
+
       if (u >= 1) {
         a.phase = 'drop-win';
         a.t = 0;
+        setDollRigState(a.carriedRig, 'happy', 2.0);
         if (a.onPhase) a.onPhase('win', entry.spec);
-        this._spawnSparkles(new THREE.Vector3(CHUTE_POS.x, 1.4, CHUTE_POS.z));
+        this._spawnSparkles(new THREE.Vector3(CHUTE_POS.x, 1.5, CHUTE_POS.z));
+        this._emitEmoji(entry, 'win', '💖', new THREE.Vector3(CHUTE_POS.x, 2.2, CHUTE_POS.z));
+        this._emitEmoji(entry, 'win', '✨', new THREE.Vector3(CHUTE_POS.x + 0.4, 2.5, CHUTE_POS.z));
       }
     } else if (a.phase === 'drop-win') {
-      const dur = 0.52;
+      const dur = 0.54;
       const u = Math.min(1, a.t / dur);
       this._setProngsOpen(THREE.MathUtils.lerp(0.08, 0.92, Math.min(1, u * 2.2)));
       if (a.carriedClone) {
-        a.carriedClone.position.y = -u * u * 3.1;
-        a.carriedClone.rotation.y += dt * 4.5;
+        a.carriedClone.position.y = -u * u * 3.2;
+        a.carriedClone.rotation.y += dt * 5.2;
       }
       if (u >= 1) {
         if (a.carriedClone) {
           this.claw.carryAnchor.remove(a.carriedClone);
           disposeObject3D(a.carriedClone);
           a.carriedClone = null;
+          a.carriedRig = null;
         }
         entry.group.visible = true;
         entry.shadow.visible = true;
+        setDollRigState(entry.rig, 'happy', 2.2);
         a.phase = 'return';
         a.t = 0;
         a.retStartX = this.claw.gantry.position.x;
@@ -976,36 +1248,40 @@ export class ClawMachine3D {
       const dur = 0.62;
       const u = Math.min(1, a.t / dur);
       const e = easeInOut(u);
-      const midY = THREE.MathUtils.lerp(grabHeadY, homeHeadY, 0.58);
+      const midY = THREE.MathUtils.lerp(grabHeadY, homeHeadY, 0.6);
       this.claw.head.position.y = THREE.MathUtils.lerp(grabHeadY, midY, e);
       this._updateClawCable();
       if (a.carriedClone) {
         const wobble =
-          u > 0.45 ? Math.sin(a.t * 32) * 0.28 * (u - 0.45) : Math.sin(a.t * 8) * 0.08;
+          u > 0.42 ? Math.sin(a.t * 34) * 0.34 * (u - 0.42) : Math.sin(a.t * 9) * 0.09;
         a.carriedClone.rotation.z = wobble;
-        a.carriedClone.rotation.x = wobble * 0.5;
+        a.carriedClone.rotation.x = wobble * 0.55;
       }
       if (u >= 1) {
         a.phase = 'slip-fall';
         a.t = 0;
         a.slipMidY = midY;
+        a.slipBounced = false;
         if (a.carriedClone) {
           this.claw.carryAnchor.remove(a.carriedClone);
           disposeObject3D(a.carriedClone);
           a.carriedClone = null;
+          a.carriedRig = null;
         }
         entry.group.visible = true;
         entry.shadow.visible = true;
+        setDollRigState(entry.rig, 'surprise', 1.8);
         a.slipDropHeight = RAIL_Y + midY - 1.24 - entry.slot.y;
         entry.group.position.set(
           entry.slot.x,
           entry.slot.y + Math.max(0.6, a.slipDropHeight),
           entry.slot.z
         );
+        this._emitEmoji(entry, 'miss', '😢');
         if (a.onPhase) a.onPhase('slip', entry.spec);
       }
     } else if (a.phase === 'slip-fall') {
-      const dur = 0.72;
+      const dur = 0.78;
       const u = Math.min(1, a.t / dur);
       this._setProngsOpen(THREE.MathUtils.lerp(0.1, 0.85, Math.min(1, u * 2.5)));
       this.claw.head.position.y = THREE.MathUtils.lerp(a.slipMidY, homeHeadY, easeInOut(u));
@@ -1015,28 +1291,37 @@ export class ClawMachine3D {
       let yOff = 0;
       let rotZ = 0;
       let sq = 1;
-      if (u < 0.55) {
-        const f = u / 0.55;
+      if (u < 0.5) {
+        const f = u / 0.5;
         yOff = h0 * (1 - f * f);
-        rotZ = Math.sin(f * Math.PI) * 0.48;
-      } else if (u < 0.82) {
-        const b = (u - 0.55) / 0.27;
-        yOff = Math.sin(b * Math.PI) * 0.32;
-        rotZ = (1 - b) * -0.22;
-        sq = 1 - Math.sin((1 - Math.abs(b - 0.1)) * Math.PI) * 0.14;
+        rotZ = Math.sin(f * Math.PI) * 0.56;
       } else {
-        const b2 = (u - 0.82) / 0.18;
-        yOff = Math.sin(b2 * Math.PI) * 0.08;
-        rotZ = 0;
+        // Trigger physics impact nudge to neighbors right on touchdown!
+        if (!a.slipBounced) {
+          a.slipBounced = true;
+          this._nudgeNeighbors(entry, 1.0);
+        }
+        if (u < 0.8) {
+          const b = (u - 0.5) / 0.3;
+          yOff = Math.sin(b * Math.PI) * 0.34;
+          rotZ = (1 - b) * -0.26;
+          sq = 1 - Math.sin((1 - Math.abs(b - 0.1)) * Math.PI) * 0.16;
+        } else {
+          const b2 = (u - 0.8) / 0.2;
+          yOff = Math.sin(b2 * Math.PI) * 0.09;
+          rotZ = 0;
+        }
       }
+      const s = entry.baseScale;
       entry.group.position.set(entry.slot.x, entry.slot.y + Math.max(0, yOff), entry.slot.z);
       entry.group.rotation.z = rotZ;
-      entry.group.scale.set(0.62 * (2 - sq), 0.62 * sq, 0.62 * (2 - sq));
+      entry.group.scale.set(s * (2 - sq), s * sq, s * (2 - sq));
 
       if (u >= 1) {
         entry.group.position.copy(entry.basePos);
-        entry.group.rotation.set(0, entry.baseYaw, 0);
-        entry.group.scale.setScalar(0.62);
+        entry.group.rotation.set(entry.slot.tiltX, entry.baseYaw, entry.slot.tiltZ);
+        entry.group.scale.setScalar(entry.baseScale);
+        setDollRigState(entry.rig, 'shy', 1.8);
         a.phase = 'return';
         a.t = 0;
         a.retStartX = this.claw.gantry.position.x;
@@ -1055,10 +1340,26 @@ export class ClawMachine3D {
         const res = a.resolve;
         this.animState = null;
         this.busy = false;
+        this.manualClawActive = false;
         this.targetRing.visible = this.selectedIndex >= 0;
         res(result);
       }
     }
+  }
+
+  private _raycastDollAtClient(clientX: number, clientY: number): number {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return -1;
+    this._pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this._pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this._raycaster.setFromCamera(this._pointer, this.camera);
+    const hitMeshes = this.dolls.map((d) => d.hitMesh);
+    const hits = this._raycaster.intersectObjects(hitMeshes, false);
+    if (hits.length > 0) {
+      const slotIdx: unknown = hits[0].object.userData.dollSlotIndex;
+      if (typeof slotIdx === 'number') return slotIdx;
+    }
+    return -1;
   }
 
   private _setupEvents(): void {
@@ -1076,20 +1377,42 @@ export class ClawMachine3D {
 
     this._onClick = (event: MouseEvent): void => {
       if (this.busy || this.disposed) return;
-      const rect = this.renderer.domElement.getBoundingClientRect();
-      this._pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-      this._pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-      this._raycaster.setFromCamera(this._pointer, this.camera);
-      const hitMeshes = this.dolls.map((d) => d.hitMesh);
-      const hits = this._raycaster.intersectObjects(hitMeshes, false);
-      if (hits.length > 0) {
-        const slotIdx: unknown = hits[0].object.userData.dollSlotIndex;
-        if (typeof slotIdx === 'number') {
-          this.selectDollSlot(slotIdx);
-        }
+      const idx = this._raycastDollAtClient(event.clientX, event.clientY);
+      if (idx >= 0) {
+        this.manualClawActive = false;
+        this.selectDollSlot(idx);
       }
     };
     this.renderer.domElement.addEventListener('click', this._onClick);
+
+    this._onPointerMove = (event: PointerEvent): void => {
+      if (this.busy || this.disposed) return;
+      const now = performance.now();
+      if (now - this._lastHoverCheckAt < 75) return;
+      this._lastHoverCheckAt = now;
+
+      const idx = this._raycastDollAtClient(event.clientX, event.clientY);
+      if (idx >= 0 && idx !== this.hoveredIndex) {
+        this.hoveredIndex = idx;
+        const entry = this.dolls[idx];
+        if (now - entry.lastHoverAt > 950) {
+          entry.lastHoverAt = now;
+          const moods: DollAnimState[] = ['happy', 'shy', 'surprise'];
+          const mood = moods[Math.floor(Math.random() * moods.length)];
+          setDollRigState(entry.rig, mood, 1.55);
+          const ev = this._emitEmoji(entry, mood);
+          if (this.onHoverDoll) this.onHoverDoll(entry.spec, ev);
+        }
+      } else if (idx < 0) {
+        this.hoveredIndex = -1;
+      }
+    };
+    this.renderer.domElement.addEventListener('pointermove', this._onPointerMove);
+
+    this._onPointerLeave = (): void => {
+      this.hoveredIndex = -1;
+    };
+    this.renderer.domElement.addEventListener('pointerleave', this._onPointerLeave);
 
     this._onContextLost = (e: Event): void => {
       e.preventDefault();
@@ -1134,37 +1457,50 @@ export class ClawMachine3D {
         const d = this.dolls[i];
         if (!d.group.visible) continue;
         if (this.animState && this.animState.index === i && this.animState.phase === 'slip-fall') {
+          updateDollRig(d.rig, dt, elapsed);
           continue;
         }
-        const bob = Math.sin(elapsed * 2.1 + d.phase) * 0.025;
-        d.group.rotation.z = bob;
-        if (d.spec.rarity === 'deity') {
-          d.group.traverse((child) => {
-            if (child.userData.deitySpin) {
-              child.rotation.z += dt * 1.15;
-            }
-          });
+
+        // Spring-damped neighbor collision nudge recovery
+        if (
+          Math.abs(d.nudgeX) > 0.001 ||
+          Math.abs(d.nudgeZ) > 0.001 ||
+          Math.abs(d.nudgeVelX) > 0.001 ||
+          Math.abs(d.nudgeVelZ) > 0.001
+        ) {
+          const ax = -26 * d.nudgeX - 5.2 * d.nudgeVelX;
+          const az = -26 * d.nudgeZ - 5.2 * d.nudgeVelZ;
+          d.nudgeVelX += ax * dt;
+          d.nudgeVelZ += az * dt;
+          d.nudgeX += d.nudgeVelX * dt;
+          d.nudgeZ += d.nudgeVelZ * dt;
         }
-        if (i === this.selectedIndex && !this.busy) {
-          const hop = Math.abs(Math.sin(elapsed * 3.8)) * 0.06;
-          d.group.position.y = d.basePos.y + hop;
-        } else {
-          d.group.position.y = d.basePos.y;
-        }
+
+        updateDollRig(d.rig, dt, elapsed);
+
+        const selHop =
+          i === this.selectedIndex && !this.busy ? Math.abs(Math.sin(elapsed * 3.8)) * 0.065 : 0;
+        d.group.position.set(
+          d.basePos.x + d.nudgeX,
+          d.basePos.y + selHop,
+          d.basePos.z + d.nudgeZ
+        );
+        d.group.rotation.z = d.slot.tiltZ - d.nudgeX * 0.55;
+        d.group.rotation.x = d.slot.tiltX + d.nudgeZ * 0.45;
       }
 
       if (this.targetRing.visible) {
-        this.targetRing.rotation.z = elapsed * 1.4;
+        this.targetRing.rotation.z = elapsed * 1.5;
       }
 
       if (this.animState) {
-        this._stepGrabAnimation(dt);
+        this._stepGrabAnimation(dt, elapsed);
       }
 
       for (let i = 0; i < this.sparkles.length; i++) {
         const sp = this.sparkles[i];
         if (sp.life > 0) {
-          sp.life -= dt * 1.15;
+          sp.life -= dt * 1.12;
           sp.vel.y -= dt * 5.2;
           sp.mesh.position.addScaledVector(sp.vel, dt);
           sp.mesh.rotation.y += dt * 5;
@@ -1194,6 +1530,8 @@ export class ClawMachine3D {
     if (this._resizeObserver) this._resizeObserver.disconnect();
     if (this.renderer?.domElement) {
       this.renderer.domElement.removeEventListener('click', this._onClick);
+      this.renderer.domElement.removeEventListener('pointermove', this._onPointerMove);
+      this.renderer.domElement.removeEventListener('pointerleave', this._onPointerLeave);
       this.renderer.domElement.removeEventListener('webglcontextlost', this._onContextLost);
       this.renderer.domElement.removeEventListener('webglcontextrestored', this._onContextRestored);
     }
